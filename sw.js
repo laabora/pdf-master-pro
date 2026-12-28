@@ -1,9 +1,12 @@
 /* PDF Master Pro — offline shell */
-const VERSION = 'pmp-v1';
+const VERSION = 'pmp-v2';
 const ASSETS = [
   './',
   './index.html',
   './css/app.css',
+  './css/fonts.css',
+  './fonts/cairo-arabic-400.woff2', './fonts/cairo-arabic-700.woff2',
+  './fonts/cairo-latin-400.woff2', './fonts/cairo-latin-700.woff2',
   './js/core.js', './js/viewer.js', './js/annotate.js', './js/export.js',
   './js/tools.js', './js/color.js', './js/menu.js', './js/app.js', './js/diag.js',
   './vendor/pdf.min.mjs', './vendor/pdf.worker.min.mjs',

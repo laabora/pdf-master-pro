@@ -566,7 +566,11 @@ function updateColorChip() {
   const chip = $('#opt-color');
   if (!chip) return;
   chip.querySelector('.dot').style.background = state.style.color;
-  $('#opt-color-label').textContent = state.style.color.toUpperCase();
+  const lbl = $('#opt-color-label');
+  lbl.textContent = state.style.color.toUpperCase();
+  lbl.dir = 'ltr';
+  lbl.style.unicodeBidi = 'isolate';
+  lbl.style.direction = 'ltr';
 }
 function syncOptionsFromObj() {
   const o = state.selected?.obj;

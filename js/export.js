@@ -113,6 +113,7 @@ function rotateCanvasDataUrl(dataUrl, angle) {
 
 /* ---------- main build ---------- */
 export async function buildPdf({ quality = 3, flatten = true, onProgress } = {}) {
+  try { await document.fonts.ready; } catch (e) {}
   const out = await PL.PDFDocument.create();
   const pages = state.doc.pages;
   if (!pages.length) throw new Error('لا توجد صفحات');

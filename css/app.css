@@ -92,7 +92,7 @@ h1,h2,h3{margin:0;font-weight:700}
 .feature-strip span{font-size:12.5px;color:var(--muted)}
 
 /* ===== editor chrome ===== */
-#editor{height:100%;display:flex;flex-direction:column;padding-bottom:var(--tb-h)}
+#editor{height:100%;display:flex;flex-direction:column;padding-bottom:calc(var(--tb-h) + 40px)}
 .topbar{
   display:flex;align-items:center;gap:10px;padding:8px 12px;background:rgba(13,17,24,.92);
   border-bottom:1px solid var(--line);backdrop-filter:blur(8px);flex:0 0 auto;z-index:20;
@@ -152,7 +152,7 @@ body.dark-page .page-box .annot-layer{filter:invert(1) hue-rotate(180deg)}
 
 /* toolbar bottom */
 .toolbar{
-  position:fixed;bottom:0;inset-inline:0;height:var(--tb-h);display:flex;align-items:center;gap:4px;
+  position:fixed;bottom:0;inset-inline:0;height:var(--tb-h);overflow-y:visible;display:flex;align-items:center;gap:4px;
   padding:6px 8px;background:rgba(13,17,24,.96);border-top:1px solid var(--line);overflow-x:auto;z-index:30;
   backdrop-filter:blur(10px);scrollbar-width:none;
 }
@@ -341,7 +341,7 @@ progress{width:100%;height:8px;accent-color:var(--accent)}
   box-shadow:0 12px 34px rgba(0,0,0,.55); padding:6px 8px; gap:2px;
 }
 .toolopts{
-  left:8px; right:8px; bottom:calc(var(--tb-base) + 8px); border-radius:16px;
+  left:8px; right:8px; bottom:calc(var(--tb-base) + 26px); border-radius:16px;
   border:1px solid #2b3446; box-shadow:0 10px 26px rgba(0,0,0,.5); padding:7px 10px;
 }
 .tool svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
