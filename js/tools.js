@@ -295,12 +295,29 @@ export async function findMatches(q) {
 export async function replaceMatches(hits, replacement, { coverColor = '#ffffff' } = {}) {
   pushHistory('replace');
   let n = 0;
+  // measure once so the replacement can shrink to fit the space the old word used
+  const meas = document.createElement('canvas').getContext('2d');
   for (const hit of hits) {
     const page = state.doc.pages[hit.page];
-    page.objs.push({ id: uid(), type: 'cover', x: hit.rect.x - 0.002, y: hit.rect.y - 0.001, w: hit.rect.w + 0.004, h: hit.rect.h + 0.002, color: coverColor, opacity: 100 });
+    const padX = hit.rect.w * 0.06;
     page.objs.push({
-      id: uid(), type: 'text', x: hit.rect.x, y: hit.rect.y, w: Math.max(hit.rect.w, 0.05), h: Math.max(hit.rect.h, 0.02),
-      text: replacement, font: state.style.font, size: Math.max(6, hit.size), color: state.style.color === '#c8102e' ? '#111111' : state.style.color,
+      id: uid(), type: 'cover',
+      x: hit.rect.x - padX, y: hit.rect.y - hit.rect.h * 0.35,
+      w: hit.rect.w + padX * 2, h: hit.rect.h * 1.6,
+      color: coverColor, opacity: 100
+    });
+    // fit the new text inside the old width so it does not run over the next word
+    let size = Math.max(6, hit.size);
+    const fontSpec = px => `400 ${px}px ${state.style.font || 'Cairo, sans-serif'}`;
+    meas.font = fontSpec(size);
+    const wNew = meas.measureText(replacement).width;
+    const maxW = hit.rect.w * 1.05;
+    if (wNew > maxW && wNew > 0) size = Math.max(5, size * (maxW / wNew));
+    page.objs.push({
+      id: uid(), type: 'text', x: hit.rect.x - padX,
+      y: hit.rect.y + Math.max(0, (hit.rect.h - (size * 1.28) / 842) / 2),
+      w: Math.max(hit.rect.w + padX * 2, 0.05), h: Math.max(hit.rect.h, (size * 1.28) / 842 + 0.004),
+      text: replacement, font: state.style.font, size, color: state.colour === '#c8102e' ? '#111111' : (state.style.color === '#c8102e' ? '#111111' : state.style.color),
       opacity: 100, rot: 0, align: 'start'
     });
     n++;
