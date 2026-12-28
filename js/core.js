@@ -142,6 +142,18 @@ export function toast(msg, kind = '') {
   $('#toast-root').append(el);
   setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; setTimeout(() => el.remove(), 320); }, kind === 'err' ? 5200 : 3200);
 }
+export function showError(msg, detail = '') {
+  const root = document.getElementById('toast-root');
+  if (!root) return;
+  const el = h('div', { class: 'toast err', style: { maxWidth: '92vw', textAlign: 'start', direction: 'rtl' } },
+    h('b', {}, 'حصل خطأ: ' + msg),
+    detail ? h('div', { style: { fontSize: '11.5px', opacity: '.8', marginTop: '4px', wordBreak: 'break-word' } }, detail) : null
+  );
+  el.onclick = () => el.remove();
+  root.append(el);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .4s'; setTimeout(() => el.remove(), 420); }, 12000);
+}
+
 export function busy(on, text = '…') {
   const b = $('#busy');
   if (!b) return;

@@ -21,8 +21,15 @@ export const viewer = () => $('#viewer');
 /* ---------- sources ---------- */
 export async function loadSource(bytes, name, password, forcedId) {
   const id = forcedId || ('src' + Math.random().toString(36).slice(2, 9));
-  const task = pdfjsLib.getDocument({ data: bytes.slice(0), password, isEvalSupported: false });
-  const doc = await task.promise;
+  let doc;
+  try {
+    doc = await pdfjsLib.getDocument({ data: bytes.slice(0), password, isEvalSupported: false }).promise;
+  } catch (e) {
+    // some mobile browsers fail to start the PDF.js worker; retry with a fresh worker instance
+    if (e && (e.name === 'PasswordException' || e.name === 'InvalidPDFException')) throw e;
+    const worker = new pdfjsLib.PDFWorker({ name: 'retry-' + Date.now() });
+    doc = await pdfjsLib.getDocument({ data: bytes.slice(0), password, isEvalSupported: false, worker }).promise;
+  }
   srcCache.set(id, { doc, pageCount: doc.numPages, bytes, name });
   return { id, pageCount: doc.numPages };
 }

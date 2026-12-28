@@ -1,7 +1,7 @@
 /* app.js — application wiring */
 import {
   $, $$, state, h, uid, clamp, toast, busy, modal, confirmDialog, withBusy,
-  applyLang, L, t, loadSettings, saveSettings, markDirty, saveDoc, serializeDoc,
+  applyLang, L, t, loadSettings, saveSettings, markDirty, saveDoc, serializeDoc, showError,
   idbAll, idbPut, idbDel, pushHistory, undo, redo, updateHistButtons, fmtBytes, fmtDate, download
 } from './core.js';
 import {
@@ -17,10 +17,22 @@ import { openColorStudio } from './color.js';
 import { exportPdf, printPdf, buildPdf } from './export.js';
 import * as T from './tools.js';
 import { openMenu } from './menu.js';
+import { openDiagnostics } from './diag.js';
 
 window.__pdfjsOPS = null;
 
 /* ================= boot ================= */
+window.addEventListener('error', e => {
+  const m = e.message || 'خطأ غير معروف';
+  if (/ResizeObserver/.test(m)) return;
+  showError(m, (e.filename || '') + ':' + (e.lineno || ''));
+});
+window.addEventListener('unhandledrejection', e => {
+  const r = e.reason;
+  const m = (r && (r.message || r.name)) || String(r);
+  showError(m || 'وعد فشل', r && r.stack ? String(r.stack).split('\n')[1] || '' : '');
+});
+
 (async function boot() {
   await loadSettings();
   applyLang(L.lang);
@@ -38,13 +50,17 @@ function bindHome() {
   const input = $('#file-input');
   $('#btn-open').onclick = () => input.click();
   $('#drop').onclick = () => input.click();
-  input.onchange = () => { openFiles(input.files); input.value = ''; };
+  input.onchange = async () => {
+    const files = [...input.files];
+    try { await openFiles(files); } finally { input.value = ''; }
+  };
   const drop = $('#drop');
   ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
   ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
   drop.addEventListener('drop', e => { if (e.dataTransfer?.files?.length) openFiles(e.dataTransfer.files); });
   $('#btn-new').onclick = () => newBlankDoc();
   $('#btn-imgs').onclick = () => imagesToPdfDialog();
+  $('#btn-diag').onclick = () => openDiagnostics();
   $('#btn-lang').onclick = () => { applyLang(L.lang === 'ar' ? 'en' : 'ar'); saveSettings(); renderRecent(); };
   $('#btn-clear-recent').onclick = async () => {
     if (!(await confirmDialog('مسح السجل', 'هيتم مسح كل الملفات المحفوظة على الجهاز. متأكد؟', 'امسح'))) return;
@@ -102,10 +118,21 @@ function histReset() { /* history cleared on new doc */ import('./core.js').then
 export async function openFiles(fileList, { append = false } = {}) {
   const files = [...fileList].filter(f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
   if (!files.length) return toast('اختار ملف PDF', 'err');
+  busy(true, files.length > 1 ? `بنفتح ${files.length} ملفات…` : 'بنفتح الملف…');
+  const bufs = [];
+  try {
+    for (const f of files) {
+      try {
+        bufs.push({ file: f, bytes: new Uint8Array(await f.arrayBuffer()) });
+      } catch (e) {
+        showError('مش قادر أقرأ الملف من الجهاز', `${f.name}: ${e && e.message ? e.message : e}`);
+      }
+    }
+  } finally { busy(false); }
+  if (!bufs.length) { showError('الملف مش مقروء', 'جرّب تختار الملف من تطبيق «الملفات» أو نزّله على الجهاز الأول'); return; }
   await withBusy(files.length > 1 ? `بنفتح ${files.length} ملفات…` : 'بنفتح الملف…', async () => {
     const pagesNew = [];
-    for (const f of files) {
-      const buf = new Uint8Array(await f.arrayBuffer());
+    for (const { file: f, bytes: buf } of bufs) {
       let info = null;
       try {
         info = await loadSource(buf, f.name);
@@ -115,7 +142,10 @@ export async function openFiles(fileList, { append = false } = {}) {
           if (pw === null) continue;
           try { info = await loadSource(buf, f.name, pw); }
           catch (err) { toast('كلمة السر غلط', 'err'); continue; }
-        } else { toast(`مش قادر أفتح ${f.name}`, 'err'); continue; }
+        } else {
+          showError(`مش قادر أفتح ${f.name}`, e && e.message ? e.message : String(e));
+          continue;
+        }
       }
       state.sources[info.id] = { name: f.name, bytes: buf, pageCount: info.pageCount };
       for (let i = 0; i < info.pageCount; i++) pagesNew.push({ pid: uid(), src: info.id, index: i, rot: 0, objs: [] });
