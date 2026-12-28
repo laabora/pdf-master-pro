@@ -42,14 +42,20 @@ function rasterText(o, dw, dh, quality = 3) {
   const c = document.createElement('canvas');
   const ctx0 = c.getContext('2d');
   const family = o.font || 'Cairo, sans-serif';
-  ctx0.font = `${o.italic ? 'italic ' : ''}${o.bold ? '700' : '400'} ${fontPx}px ${family}`;
+  const fontSpec = `${o.italic ? 'italic ' : ''}${o.bold ? '700' : '400'} ${fontPx}px ${family}`;
+  ctx0.font = fontSpec;
   const lines = wrapLines(ctx0, o.text || '', boxW - pad * 2 * quality);
   const lineH = fontPx * 1.28;
   const hgt = Math.max(lineH, lines.length * lineH) + pad * 2 * quality;
-  c.width = Math.ceil(boxW);
+  // shrink the canvas to the real text width so short text is not padded with
+  // a huge transparent image (which also pushed note labels off the page)
+  let maxLineW = 0;
+  for (const ln of lines) maxLineW = Math.max(maxLineW, ctx0.measureText(ln).width);
+  const finalW = Math.min(boxW, Math.ceil(maxLineW + pad * 2 * quality));
+  c.width = Math.max(8, finalW);
   c.height = Math.ceil(hgt);
   const ctx = c.getContext('2d');
-  ctx.font = ctx0.font;
+  ctx.font = fontSpec; // canvas resize resets context state
   ctx.fillStyle = o.color || '#000';
   ctx.textBaseline = 'top';
   ctx.direction = /[\u0600-\u06FF]/.test(o.text || '') ? 'rtl' : 'ltr';

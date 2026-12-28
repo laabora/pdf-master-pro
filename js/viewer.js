@@ -265,8 +265,11 @@ export async function searchDoc(q) {
       const lineStr = chars.map(x => x.c).join('');
       const arabic = (lineStr.match(/[\u0600-\u06FF]/g) || []).length;
       const rtl = arabic > lineStr.replace(/\s/g, '').length * 0.4;
-      const seq = rtl ? [...chars].reverse() : chars;
-      for (const ch of seq) { joined += ch.c; map.push(ch); }
+      // PDF text can be stored in logical order (Word/Acrobat) or visual order
+      // (Chrome print-to-PDF). Index both so search works on either.
+      for (const ch of chars) { joined += ch.c; map.push(ch); }
+      joined += '\u0001'; map.push(null);
+      for (let i = chars.length - 1; i >= 0; i--) { joined += chars[i].c; map.push(chars[i]); }
       joined += '\u0001'; map.push(null);
     }
     let foundExact = false;
