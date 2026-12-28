@@ -101,6 +101,26 @@ export async function renderPageCanvas(box) {
   if (!p) return;
   box.dataset.rendering = '1';
   try {
+    if (!p.src) {
+      const W = p.blankW || 595, H = p.blankH || 842;
+      const canvas = box.querySelector('canvas.page-canvas');
+      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      canvas.width = Math.floor(W * state.zoom * dpr);
+      canvas.height = Math.floor(H * state.zoom * dpr);
+      canvas.style.width = Math.floor(W * state.zoom) + 'px';
+      canvas.style.height = Math.floor(H * state.zoom) + 'px';
+      box.style.width = Math.floor(W * state.zoom) + 'px';
+      box.style.height = Math.floor(H * state.zoom) + 'px';
+      box.dataset.w = W; box.dataset.h = H; box.dataset.scale = state.zoom;
+      const ctx = canvas.getContext('2d');
+      ctx.direction = 'ltr';
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      box.dataset.rendered = '1';
+      updatePageIndicator();
+      document.dispatchEvent(new CustomEvent('page:rendered', { detail: { pid: p.pid, idx } }));
+      return;
+    }
     const pg = await getPdfPage(p.src, p.index);
     const rot = (pg.rotate + (p.rot || 0)) % 360;
     const base = pg.getViewport({ scale: 1, rotation: rot });
@@ -164,6 +184,13 @@ export function fitZoom() {
   const v = viewer();
   const avail = v.clientWidth - 26;
   const p = state.doc.pages[0];
+  if (!p.src) {
+    const z = clamp(avail / (p.blankW || 595), 0.15, 1.25);
+    state.zoom = z; state.fit = true;
+    const lbl = $('#zoom-label'); if (lbl) lbl.textContent = Math.round(z * 100) + '%';
+    rerenderAll();
+    return;
+  }
   getPdfPage(p.src, p.index).then(pg => {
     const rot = (pg.rotate + (p.rot || 0)) % 360;
     const vp = pg.getViewport({ scale: 1, rotation: rot });
@@ -173,7 +200,7 @@ export function fitZoom() {
     state.zoom = z; state.fit = true;
     const lbl = $('#zoom-label'); if (lbl) lbl.textContent = Math.round(z * 100) + '%';
     rerenderAll();
-  });
+  }).catch(() => {});
 }
 export function zoomIn() { setZoom(state.zoom * 1.2); }
 export function zoomOut() { setZoom(state.zoom / 1.2); }
@@ -208,6 +235,7 @@ export function onScroll() { updatePageIndicator(); }
 /* ---------- text + search ---------- */
 const textCache = new Map();
 export async function pageText(p) {
+  if (!p.src) return { items: [] };
   const key = `${p.src}:${p.index}`;
   if (!textCache.has(key)) {
     const pg = await getPdfPage(p.src, p.index);

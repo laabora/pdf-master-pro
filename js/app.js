@@ -44,6 +44,10 @@ window.addEventListener('unhandledrejection', e => {
   if (params.get('doc')) openRecent(params.get('doc'));
   updateHistButtons();
   window.addEventListener('beforeunload', () => { if (state.doc) { saveDoc.flush(); } });
+  const swSecure = location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname);
+  if ('serviceWorker' in navigator && swSecure) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
 })();
 
 /* ================= home ================= */
@@ -626,8 +630,10 @@ function rotateObjs(p, dir) {
 }
 function rotPt(x, y, dir) { return dir > 0 ? [1 - y, x] : [y, 1 - x]; }
 
-export function deletePage(i) {
+export async function deletePage(i) {
   if (state.doc.pages.length === 1) return toast('مش هينفع تمسح آخر صفحة', 'err');
+  const okDel = await confirmDialog('حذف صفحة', `هتحذف الصفحة ${i + 1}. التعديلات المرسومة عليها هتتحذف كمان.`, 'امسح الصفحة');
+  if (!okDel) return;
   pushHistory('delete page');
   state.doc.pages.splice(i, 1);
   markDirty(); layoutViewer();

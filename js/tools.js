@@ -312,12 +312,14 @@ export async function splitPdf({ mode = 'each', ranges = '' } = {}) {
   for (let gi = 0; gi < groups.length; gi++) {
     const out = await PL.PDFDocument.create();
     const bySrc = new Map();
+    const blanks = [];
     groups[gi].forEach(idx => {
       const p = state.doc.pages[idx];
-      if (!p.src) return;
+      if (!p.src) { blanks.push(p); return; }
       if (!bySrc.has(p.src)) bySrc.set(p.src, []);
       bySrc.get(p.src).push({ index: p.index, rot: p.rot });
     });
+    for (const b of blanks) out.addPage([b.blankW || 595, b.blankH || 842]);
     for (const [srcId, list] of bySrc) {
       const s = state.sources[srcId];
       const srcDoc = await PL.PDFDocument.load(s.bytes, { ignoreEncryption: true });
