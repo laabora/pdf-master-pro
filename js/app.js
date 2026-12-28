@@ -1,7 +1,7 @@
 /* app.js — application wiring */
 import {
   $, $$, state, h, uid, clamp, toast, busy, modal, confirmDialog, withBusy,
-  applyLang, L, t, loadSettings, saveSettings, markDirty, saveDoc, serializeDoc, showError,
+  applyLang, L, t, loadSettings, saveSettings, markDirty, saveDoc, serializeDoc, showError, recentColors, palettes,
   idbAll, idbPut, idbDel, pushHistory, undo, redo, updateHistButtons, fmtBytes, fmtDate, download
 } from './core.js';
 import {
@@ -11,7 +11,8 @@ import {
 } from './viewer.js';
 import {
   bindViewerPointer, renderOverlay, renderAllOverlays, clearSelection, deleteSelected,
-  duplicateSelected, bringToFront, setSelectedStyle, editText, addImageObject, TOOL_DEFAULTS, selectObj
+  duplicateSelected, bringToFront, setSelectedStyle, editText, addImageObject, TOOL_DEFAULTS, selectObj,
+  SHAPES, SHAPE_LABEL, shapePolygon
 } from './annotate.js';
 import { openColorStudio } from './color.js';
 import { exportPdf, printPdf, buildPdf } from './export.js';
@@ -217,7 +218,35 @@ export async function imagesToPdfDialog() {
   };
 }
 
+/* ---------- line icons ---------- */
+const ICONS = {
+  select: '<path d="M4 3l7 17 2.2-6.6L20 11z"/>',
+  text: '<path d="M4 6V4h16v2M12 4v16M8 20h8"/>',
+  pen: '<path d="M3 21l3.5-1 11-11a2.1 2.1 0 0 0-3-3l-11 11z"/><path d="M14.5 6.5l3 3"/>',
+  pencil: '<path d="M4 20l4-1 10-10-3-3L5 16z"/><path d="M14 6l3 3"/><path d="M4 20l1-4"/>',
+  highlighter: '<path d="M5 15l4 4 9-9-4-4z"/><path d="M3 21h7"/>',
+  eraser: '<path d="M7 20h13"/><path d="M4 15l7-7 6 6-5 5H7z"/>',
+  underline: '<path d="M7 4v7a5 5 0 0 0 10 0V4"/><path d="M5 20h14"/>',
+  strike: '<path d="M5 12h14"/><path d="M8 7a4 4 0 0 1 8 0"/><path d="M8 17a4 4 0 0 0 8 0"/>',
+  shape: '<rect x="3" y="3" width="10" height="10" rx="1.5"/><circle cx="16" cy="16" r="5"/>',
+  arrow: '<path d="M4 20L20 4"/><path d="M14 4h6v6"/>',
+  signature: '<path d="M3 17c4 0 4-9 7-9s2 7 5 7 3-4 6-4"/><path d="M4 21h16"/>',
+  note: '<path d="M4 4h16v11l-5 5H4z"/><path d="M15 20v-5h5"/>',
+  cover: '<rect x="3" y="5" width="18" height="14" rx="2" stroke-dasharray="3 3"/>',
+};
+
 /* ================= editor ================= */
+function paintToolIcons() {
+  $$('#toolbar .tool').forEach(btn => {
+    const name = btn.dataset.tool;
+    const span = btn.querySelector('span');
+    if (span && ICONS[name] && !span.dataset.svg) {
+      span.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`;
+      span.dataset.svg = '1';
+    }
+  });
+}
+
 function showEditor() {
   $('#home').classList.add('hidden');
   $('#editor').classList.remove('hidden');
@@ -225,7 +254,10 @@ function showEditor() {
   updateMeta();
   renderThumbs();
   bindViewerPointer();
+  paintToolIcons();
+  buildQuickBars();
   syncToolUI();
+  applyChromeHeights();
 }
 function goHome() {
   if (state.doc) saveDoc.flush();
@@ -308,12 +340,7 @@ function bindEditor() {
     state.style.font = e.target.value;
     applyStyleLive('font');
   });
-  $('#opt-shape-kind').onclick = () => {
-    const order = ['rect', 'ellipse', 'line', 'arrow'];
-    state.style.shape = order[(order.indexOf(state.style.shape) + 1) % order.length];
-    $('#opt-shape-kind').textContent = { rect: '▭', ellipse: '◯', line: '╱', arrow: '➚' }[state.style.shape];
-    saveSettings();
-  };
+  $('#opt-shape-kind').onclick = () => toggleShapePicker();
   $('#opt-fill').onclick = () => {
     state.style.fill = !state.style.fill;
     $('#opt-fill').classList.toggle('on', state.style.fill);
@@ -366,9 +393,18 @@ export function setTool(tool) {
   const opts = $('#toolopts');
   const show = tool !== 'select';
   opts.classList.toggle('hidden', !show);
-  applyChromeHeights(show);
+  applyChromeHeights();
   $('#font-field').classList.toggle('hidden', tool !== 'text');
+  const emEl = $('#opt-eraser-mode');
+  if (emEl) {
+    emEl.classList.toggle('hidden', tool !== 'eraser');
+    emEl.textContent = 'ممحاة: ' + (state.style.eraserMode === 'stroke' ? 'بالخط' : 'جزئي');
+  }
+  const pr = document.querySelector('.presets');
+  if (pr) pr.classList.toggle('hidden', !['pen', 'pencil', 'highlighter'].includes(tool));
   $('#opt-shape-kind').classList.toggle('hidden', !(tool === 'shape' || tool === 'arrow'));
+  if (tool === 'shape' || tool === 'arrow') { toggleShapePicker(true); }
+  else { toggleShapePicker(false); }
   $('#opt-fill').classList.toggle('hidden', tool !== 'shape');
   const d = TOOL_DEFAULTS[tool];
   if (d && tool !== 'shape' && tool !== 'arrow' && tool !== 'cover') {
@@ -386,13 +422,104 @@ export function setTool(tool) {
   saveSettings();
   document.dispatchEvent(new CustomEvent('tool:changed', { detail: { tool } }));
 }
-export function applyChromeHeights(optsVisible) {
-  const mobile = matchMedia('(max-width: 760px)').matches;
-  const base = mobile ? 112 : 64;
-  const opts = mobile ? 54 : 52;
-  document.documentElement.style.setProperty('--tb-h', (base + (optsVisible ? opts : 0)) + 'px');
+export function applyChromeHeights() {
+  requestAnimationFrame(() => {
+    const tb = document.getElementById('toolbar');
+    const opts = document.getElementById('toolopts');
+    const tbH = tb ? tb.offsetHeight : 64;
+    const optsH = opts && !opts.classList.contains('hidden') ? opts.offsetHeight + 8 : 0;
+    const root = document.documentElement.style;
+    root.setProperty('--tb-base', tbH + 'px');
+    root.setProperty('--tb-h', (tbH + optsH + 8) + 'px');
+  });
 }
-window.addEventListener('resize', () => applyChromeHeights(!$('#toolopts').classList.contains('hidden')));
+window.addEventListener('resize', () => applyChromeHeights());
+
+let shapePickerEl = null;
+export function toggleShapePicker(force) {
+  if (!shapePickerEl) shapePickerEl = buildShapePicker();
+  const show = force === undefined ? shapePickerEl.classList.contains('hidden') : force;
+  shapePickerEl.classList.toggle('hidden', !show);
+}
+function shapeIconSVG(shape) {
+  const pts = shapePolygon(shape, 2, 2, 22, 22).map(p => p.map(v => v.toFixed(1)).join(',')).join(' ');
+  if (shape === 'ellipse' || shape === 'circle') return `<svg viewBox="0 0 26 26"><ellipse cx="13" cy="13" rx="10" ry="10"/></svg>`;
+  if (shape === 'line') return `<svg viewBox="0 0 26 26"><line x1="3" y1="23" x2="23" y2="3"/></svg>`;
+  return `<svg viewBox="0 0 26 26"><polygon points="${pts}"/></svg>`;
+}
+function buildShapePicker() {
+  const grid = h('div', { class: 'shape-picker hidden' });
+  SHAPES.forEach(shape => {
+    const b = h('button', { class: state.style.shape === shape ? 'on' : '', title: SHAPE_LABEL[shape], 'data-shape': shape });
+    b.innerHTML = shapeIconSVG(shape);
+    b.append(h('div', { class: 'lbl' }, SHAPE_LABEL[shape]));
+    b.onclick = () => {
+      state.style.shape = shape;
+      grid.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.shape === shape));
+      updateShapeChip();
+      saveSettings();
+      toggleShapePicker(false);
+    };
+    grid.append(b);
+  });
+  document.body.append(grid);
+  return grid;
+}
+function updateShapeChip() {
+  const chip = $('#opt-shape-kind');
+  if (chip) {
+    chip.innerHTML = shapeIconSVG(state.style.shape);
+    chip.querySelector('svg').style.width = '18px';
+    chip.querySelector('svg').style.height = '18px';
+    chip.title = SHAPE_LABEL[state.style.shape] || 'الشكل';
+  }
+}
+
+function buildQuickBars() {
+  const opts = $('#toolopts');
+  if (!opts || opts.dataset.built === '1') return;
+  opts.dataset.built = '1';
+  // quick colours (recent + favourites)
+  const quick = h('div', { class: 'quick-colors' });
+  const paintQuick = () => {
+    quick.innerHTML = '';
+    const list = [...new Set([...recentColors.slice(0, 5), ...(palettes[0]?.colors || []).slice(0, 4)])];
+    list.forEach(c => {
+      const b = h('button', { class: 'qc' + (c.toLowerCase() === state.style.color.toLowerCase() ? ' on' : ''), style: { background: c }, title: c });
+      b.onclick = () => { state.style.color = c; updateColorChip(); applyStyleLive('color'); if (state.selected) setSelectedStyle({ color: c }); paintQuick(); };
+      quick.append(b);
+    });
+    const add = h('button', { class: 'qc add', title: 'لوحة الألوان الكاملة' }, '＋');
+    add.onclick = () => $('#opt-color').click();
+    quick.append(add);
+  };
+  paintQuick();
+  opts.prepend(quick);
+  document.addEventListener('palette:changed', paintQuick);
+  // pen presets
+  const presets = h('div', { class: 'presets' },
+    h('button', { 'data-preset': 'pen' }, 'قلم'),
+    h('button', { 'data-preset': 'pencil' }, 'رصاص'),
+    h('button', { 'data-preset': 'highlighter' }, 'ماركر')
+  );
+  presets.querySelectorAll('button').forEach(b => {
+    b.onclick = () => {
+      const p = b.dataset.preset;
+      setTool(p);
+      presets.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    };
+  });
+  opts.append(presets);
+  // eraser mode
+  const em = h('button', { class: 'chip', id: 'opt-eraser-mode' }, 'ممحاة: جزئي');
+  em.onclick = () => {
+    state.style.eraserMode = state.style.eraserMode === 'stroke' ? 'partial' : 'stroke';
+    em.textContent = 'ممحاة: ' + (state.style.eraserMode === 'stroke' ? 'بالخط' : 'جزئي');
+    saveSettings();
+  };
+  em.classList.add('hidden');
+  opts.append(em);
+}
 
 function syncToolUI() {
   $$('#toolbar .tool').forEach(b => b.classList.toggle('active', b.dataset.tool === state.tool));
@@ -400,7 +527,7 @@ function syncToolUI() {
   $('#opt-size').value = state.style.size;
   $('#opt-opacity').value = state.style.opacity;
   $('#opt-font').value = state.style.font;
-  $('#opt-shape-kind').textContent = { rect: '▭', ellipse: '◯', line: '╱', arrow: '➚' }[state.style.shape] || '▭';
+  updateShapeChip();
   $('#opt-fill').classList.toggle('on', !!state.style.fill);
 }
 function updateColorChip() {
@@ -445,6 +572,7 @@ export async function renderThumbs() {
     item.append(h('div', { class: 'tact' },
       h('button', { title: 'تدوير', onclick: e => { e.stopPropagation(); rotatePage(i); } }, '⟳'),
       h('button', { title: 'حذف', onclick: e => { e.stopPropagation(); deletePage(i); } }, '🗑'),
+      h('button', { title: 'تكرار', onclick: e => { e.stopPropagation(); duplicatePage(i); } }, '⧉'),
       h('button', { title: 'فوق', onclick: e => { e.stopPropagation(); movePage(i, -1); } }, '↑'),
       h('button', { title: 'تحت', onclick: e => { e.stopPropagation(); movePage(i, 1); } }, '↓')
     ));
@@ -504,6 +632,14 @@ export function deletePage(i) {
   state.doc.pages.splice(i, 1);
   markDirty(); layoutViewer();
 }
+export function duplicatePage(i) {
+  pushHistory('duplicate page');
+  const src = state.doc.pages[i];
+  const copy = { pid: uid(), src: src.src, index: src.index, rot: src.rot, objs: JSON.parse(JSON.stringify(src.objs)).map(o => ({ ...o, id: uid() })) };
+  state.doc.pages.splice(i + 1, 0, copy);
+  markDirty(); layoutViewer(); renderThumbs();
+}
+
 export function movePage(i, dir) {
   const j = i + dir;
   if (j < 0 || j >= state.doc.pages.length) return;

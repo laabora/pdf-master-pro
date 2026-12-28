@@ -1,6 +1,7 @@
 /* export.js — flatten annotations into a real PDF with pdf-lib */
 import { state, download, toast, withBusy, fmtBytes } from './core.js';
 import { pageDisplaySize } from './viewer.js';
+import { shapePolygon } from './annotate.js';
 
 const PL = window.PDFLib;
 
@@ -159,33 +160,36 @@ async function drawObject(doc, page, o, m, quality) {
     return;
   }
   if (o.type === 'shape') {
-    const r = m.place(Math.min(o.x, o.x + o.w) * dw, Math.min(o.y, o.y + o.h) * dh, Math.abs(o.w) * dw, Math.abs(o.h) * dh);
+    const bx = Math.min(o.x, o.x + o.w), by = Math.min(o.y, o.y + o.h);
+    const bw = Math.abs(o.w), bh = Math.abs(o.h);
     const color = PL.rgb(...hexToRgb01(o.color));
     const common = { borderColor: color, borderWidth: o.width, opacity: op, borderOpacity: op };
-    if (o.shape === 'ellipse') {
-      const c = m.center(Math.min(o.x, o.x + o.w) * dw, Math.min(o.y, o.y + o.h) * dh, Math.abs(o.w) * dw, Math.abs(o.h) * dh);
-      page.drawEllipse({ x: c.cx, y: c.cy, xScale: Math.abs(o.w) * dw / 2, yScale: Math.abs(o.h) * dh / 2, ...common, color: o.fill ? color : undefined, ...(o.fill ? {} : { borderColor: color }) });
-    } else if (o.shape === 'line') {
-      const a = m.mapPt(o.x * dw, o.y * dh), b = m.mapPt((o.x + o.w) * dw, (o.y + o.h) * dh);
-      page.drawLine({ start: { x: a[0], y: a[1] }, end: { x: b[0], y: b[1] }, thickness: o.width, color, opacity: op });
-    } else if (o.shape === 'arrow') {
-      const a = m.mapPt(o.x * dw, o.y * dh), b = m.mapPt((o.x + o.w) * dw, (o.y + o.h) * dh);
-      page.drawLine({ start: { x: a[0], y: a[1] }, end: { x: b[0], y: b[1] }, thickness: o.width, color, opacity: op });
-      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]), len = Math.max(8, o.width * 3.5);
-      for (const s of [Math.PI / 7, -Math.PI / 7]) {
-        page.drawLine({
-          start: { x: b[0], y: b[1] },
-          end: { x: b[0] - len * Math.cos(ang + s), y: b[1] - len * Math.sin(ang + s) },
-          thickness: o.width, color, opacity: op
-        });
-      }
-    } else {
-      page.drawRectangle({ ...r, rotate: PL.degrees(r.rotate), ...common, color: o.fill ? color : undefined });
+    if (o.shape === 'ellipse' || o.shape === 'circle') {
+      const c = m.center(bx * dw, by * dh, bw * dw, bh * dh);
+      page.drawEllipse({
+        x: c.cx, y: c.cy, xScale: bw * dw / 2, yScale: bh * dh / 2,
+        borderColor: color, borderWidth: o.width, opacity: op, borderOpacity: op,
+        ...(o.fill ? { color } : {})
+      });
+      return;
     }
+    if (o.shape === 'line') {
+      const a = m.mapPt(o.x, o.y), b = m.mapPt(o.x + o.w, o.y + o.h);
+      page.drawLine({ start: { x: a[0], y: a[1] }, end: { x: b[0], y: b[1] }, thickness: o.width, color, opacity: op });
+      return;
+    }
+    const pts = shapePolygon(o.shape, bx * dw, by * dh, bw * dw, bh * dh);
+    const user = pts.map(([px, py]) => m.mapPt(px / dw, py / dh));
+    const K = Math.max(...user.map(p => p[1])) + 1;
+    const d = 'M ' + user.map(([ux, uy]) => `${ux.toFixed(2)} ${(K - uy).toFixed(2)}`).join(' L ') + ' Z';
+    page.drawSvgPath(d, {
+      x: 0, y: K, borderColor: color, borderWidth: o.width, borderOpacity: op, opacity: op,
+      ...(o.fill ? { color } : {})
+    });
     return;
   }
   if (o.type === 'line') {
-    const a = m.mapPt(o.x1 * dw, o.y1 * dh), b = m.mapPt(o.x2 * dw, o.y2 * dh);
+    const a = m.mapPt(o.x1, o.y1), b = m.mapPt(o.x2, o.y2);
     page.drawLine({ start: { x: a[0], y: a[1] }, end: { x: b[0], y: b[1] }, thickness: o.width, color: PL.rgb(...hexToRgb01(o.color)), opacity: op });
     return;
   }

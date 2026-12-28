@@ -76,29 +76,76 @@ function lineEl(o, W, H) {
     'stroke-linecap': 'round'
   });
 }
+/* ---------- shapes ---------- */
+export const SHAPES = [
+  'rect', 'square', 'circle', 'ellipse', 'triangle', 'diamond', 'pentagon', 'hexagon', 'star',
+  'line', 'arrow-right', 'arrow-left', 'arrow-up', 'arrow-down', 'arrow-double'
+];
+export const SHAPE_LABEL = {
+  rect: 'مستطيل', square: 'مربع', circle: 'دائرة', ellipse: 'بيضاوي', triangle: 'مثلث',
+  diamond: 'معيّن', pentagon: 'خماسي', hexagon: 'سداسي', star: 'نجمة', line: 'خط',
+  'arrow-right': 'سهم يمين', 'arrow-left': 'سهم شمال', 'arrow-up': 'سهم فوق', 'arrow-down': 'سهم تحت',
+  'arrow-double': 'سهم مزدوج'
+};
+
+const REG = {
+  triangle: 3, diamond: 4, pentagon: 5, hexagon: 6
+};
+
+/* points in display space (y down) for the given shape inside its box */
+export function shapePolygon(shape, x, y, w, h) {
+  const P = (fx, fy) => [x + fx * w, y + fy * h];
+  if (shape === 'rect' || shape === 'square') return [P(0, 0), P(1, 0), P(1, 1), P(0, 1)];
+  if (shape === 'triangle') return [P(0.5, 0), P(1, 1), P(0, 1)];
+  if (shape === 'diamond') return [P(0.5, 0), P(1, 0.5), P(0.5, 1), P(0, 0.5)];
+  if (shape === 'star') {
+    const pts = [];
+    for (let i = 0; i < 10; i++) {
+      const ang = -Math.PI / 2 + i * Math.PI / 5;
+      const r = i % 2 === 0 ? 0.5 : 0.21;
+      pts.push([x + w / 2 + Math.cos(ang) * r * w, y + h / 2 + Math.sin(ang) * r * h]);
+    }
+    return pts;
+  }
+  if (REG[shape]) {
+    const n = REG[shape], pts = [];
+    for (let i = 0; i < n; i++) {
+      const ang = -Math.PI / 2 + i * 2 * Math.PI / n;
+      pts.push([x + w / 2 + Math.cos(ang) * w / 2, y + h / 2 + Math.sin(ang) * h / 2]);
+    }
+    return pts;
+  }
+  if (shape === 'arrow-right' || shape === 'arrow-left' || shape === 'arrow-up' || shape === 'arrow-down') {
+    const base = [[0, 0.34], [0.62, 0.34], [0.62, 0.08], [1, 0.5], [0.62, 0.92], [0.62, 0.66], [0, 0.66]];
+    return base.map(([fx, fy]) => {
+      if (shape === 'arrow-right') return P(fx, fy);
+      if (shape === 'arrow-left') return P(1 - fx, fy);
+      if (shape === 'arrow-up') return P(fy, 1 - fx);
+      return P(fy, fx);
+    });
+  }
+  if (shape === 'arrow-double') {
+    const base = [[0, 0.5], [0.26, 0.12], [0.26, 0.34], [0.74, 0.34], [0.74, 0.12], [1, 0.5], [0.74, 0.88], [0.74, 0.66], [0.26, 0.66], [0.26, 0.88]];
+    return base.map(([fx, fy]) => P(fx, fy));
+  }
+  return [P(0, 0), P(1, 0), P(1, 1), P(0, 1)];
+}
+
 function shapeEl(o, W, H) {
   const x = o.x * W, y = o.y * H, w = o.w * W, hh = o.h * H;
   const common = {
     stroke: o.color, 'stroke-width': o.width, 'stroke-opacity': (o.opacity ?? 100) / 100,
-    fill: o.fill ? o.color : 'none', 'fill-opacity': o.fill ? (o.opacity ?? 100) / 100 : 0
+    fill: o.fill ? o.color : 'none', 'fill-opacity': o.fill ? (o.opacity ?? 100) / 100 : 0,
+    'stroke-linejoin': 'round'
   };
-  if (o.shape === 'ellipse') return svgEl('ellipse', { cx: x + w / 2, cy: y + hh / 2, rx: Math.abs(w / 2), ry: Math.abs(hh / 2), ...common });
-  if (o.shape === 'line') return svgEl('line', { x1: x, y1: y, x2: x + w, y2: y + hh, ...common, fill: 'none' });
-  if (o.shape === 'arrow') {
-    const g = svgEl('g', {});
-    g.append(svgEl('line', { x1: x, y1: y, x2: x + w, y2: y + hh, ...common, fill: 'none' }));
-    const ang = Math.atan2(hh, w), len = Math.max(8, o.width * 3.5);
-    for (const s of [Math.PI / 7, -Math.PI / 7]) {
-      g.append(svgEl('line', {
-        x1: x + w, y1: y + hh,
-        x2: x + w - len * Math.cos(ang + s), y2: y + hh - len * Math.sin(ang + s),
-        stroke: o.color, 'stroke-width': o.width, 'stroke-linecap': 'round'
-      }));
-    }
-    return g;
+  if (o.shape === 'ellipse' || o.shape === 'circle') {
+    return svgEl('ellipse', { cx: x + w / 2, cy: y + hh / 2, rx: Math.abs(w / 2), ry: Math.abs(hh / 2), ...common });
   }
-  return svgEl('rect', { x, y, width: w, height: hh, rx: o.radius || 0, ...common });
+  if (o.shape === 'line') return svgEl('line', { x1: x, y1: y, x2: x + w, y2: y + hh, ...common, fill: 'none' });
+  const pts = shapePolygon(o.shape, x, y, w, hh).map(p => `${p[0].toFixed(2)},${p[1].toFixed(2)}`).join(' ');
+  return svgEl('polygon', { points: pts, ...common });
 }
+
 function textNode(o, W, H, scale, box) {
   const el = h('div', {
     class: 'obj text' + (state.selected && state.selected.obj === o ? ' sel' : ''),
@@ -371,7 +418,7 @@ export function bindViewerPointer() {
       if (!drag.previewObj) {
         drag.previewObj = {
           id: 'prev', type: drag.tool === 'cover' ? 'cover' : 'shape',
-          shape: drag.tool === 'arrow' ? 'arrow' : state.style.shape,
+          shape: drag.tool === 'arrow' ? (state.style.shape.startsWith('arrow') ? state.style.shape : 'arrow-right') : state.style.shape,
           x: drag.start.x, y: drag.start.y, w: 0, h: 0,
           color: drag.tool === 'cover' ? '#ffffff' : state.style.color,
           width: state.style.size, fill: state.style.fill, opacity: state.style.opacity
@@ -381,6 +428,12 @@ export function bindViewerPointer() {
       const o = drag.previewObj;
       o.x = Math.min(pt.x, drag.start.x); o.y = Math.min(pt.y, drag.start.y);
       o.w = Math.abs(pt.x - drag.start.x); o.h = Math.abs(pt.y - drag.start.y);
+      if (o.type === 'shape' && (o.shape === 'square' || o.shape === 'circle')) {
+        const side = Math.min(o.w, o.h);
+        o.w = side; o.h = side;
+        if (pt.x < drag.start.x) o.x = drag.start.x - side;
+        if (pt.y < drag.start.y) o.y = drag.start.y - side;
+      }
       if (o.type === 'shape' && o.shape === 'line') { o.x = drag.start.x; o.y = drag.start.y; o.w = pt.x - drag.start.x; o.h = pt.y - drag.start.y; }
       renderOverlay(drag.box);
       return;
@@ -419,6 +472,15 @@ function eraseAt(page, pt, width, box, layer) {
   const W = layer.clientWidth || 595;
   const tol = Math.max(width / 2 / W, 0.006);
   const before = page.objs.length;
+  if (state.style.eraserMode === 'stroke') {
+    const hit = hitTest(page.objs, pt.x, pt.y, layer.clientWidth, layer.clientHeight);
+    if (hit && hit.type !== 'note') {
+      page.objs = page.objs.filter(o => o !== hit);
+      if (state.selected && state.selected.obj === hit) state.selected = null;
+      renderOverlay(box);
+    }
+    return;
+  }
   page.objs = page.objs.filter(o => {
     if (o.type === 'ink') {
       return !o.points.some(([x, y]) => Math.abs(x - pt.x) < tol && Math.abs(y - pt.y) < tol * (layer.clientWidth / layer.clientHeight));
