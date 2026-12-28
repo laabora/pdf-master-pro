@@ -284,6 +284,10 @@ function bindEditor() {
   $('#btn-undo').onclick = () => { if (!undo()) toast('مفيش حاجة نتراجع عنها'); };
   $('#btn-redo').onclick = () => { if (!redo()) toast('مفيش حاجة نعيدها'); };
   bindPinch();
+  $('#psel-rotate').onclick = rotateSelectedPages;
+  $('#psel-dup').onclick = duplicateSelectedPages;
+  $('#psel-del').onclick = deleteSelectedPages;
+  $('#psel-clear').onclick = clearPageSel;
   $('#btn-zoom-in').onclick = zoomIn;
   $('#btn-zoom-out').onclick = zoomOut;
   $('#btn-zoom-fit').onclick = fitZoom;
@@ -602,16 +606,116 @@ function applyStyleLive(kind = 'size') {
   saveSettings();
 }
 
+/* ---------- page multi-select ---------- */
+if (!state.pageSel) state.pageSel = new Set();
+function syncSelBar() {
+  const bar = $('#page-selbar');
+  if (!bar) return;
+  const n = state.pageSel.size;
+  bar.classList.toggle('hidden', n === 0);
+  const lbl = $('#page-sel-count');
+  if (lbl) lbl.textContent = String(n);
+}
+export function togglePageSel(i) {
+  if (state.pageSel.has(i)) state.pageSel.delete(i); else state.pageSel.add(i);
+  renderThumbs();
+  syncSelBar();
+}
+export function clearPageSel() {
+  state.pageSel.clear();
+  renderThumbs();
+  syncSelBar();
+}
+function selIndices() { return [...state.pageSel].sort((a, b) => a - b); }
+
+export function rotateSelectedPages() {
+  const idxs = selIndices();
+  if (!idxs.length) return toast('اختار صفحة الأول');
+  pushHistory('rotate pages');
+  for (const i of idxs) {
+    const p = state.doc.pages[i];
+    p.rot = ((p.rot || 0) + 90) % 360;
+    rotateObjs(p, 1);
+  }
+  markDirty(); layoutViewer();
+}
+export function duplicateSelectedPages() {
+  const idxs = selIndices();
+  if (!idxs.length) return toast('اختار صفحة الأول');
+  pushHistory('duplicate pages');
+  const added = [];
+  idxs.forEach((i, k) => {
+    const src = state.doc.pages[i];
+    const copy = { pid: uid(), src: src.src, index: src.index, rot: src.rot, objs: JSON.parse(JSON.stringify(src.objs)).map(o => ({ ...o, id: uid() })) };
+    added.push([i + k + 1, copy]);
+  });
+  added.forEach(([at, copy]) => state.doc.pages.splice(at, 0, copy));
+  state.pageSel.clear();
+  markDirty(); layoutViewer(); renderThumbs(); syncSelBar();
+}
+export async function deleteSelectedPages() {
+  const idxs = selIndices();
+  if (!idxs.length) return toast('اختار صفحة الأول');
+  if (idxs.length >= state.doc.pages.length) return toast('مش هينفع تمسح كل الصفحات', 'err');
+  const okDel = await confirmDialog('حذف صفحات', `هتحذف ${idxs.length} صفحة وكل التعديلات عليها.`, 'امسح');
+  if (!okDel) return;
+  pushHistory('delete pages');
+  state.doc.pages = state.doc.pages.filter((_, i) => !idxs.includes(i));
+  state.pageSel.clear();
+  markDirty(); layoutViewer(); renderThumbs(); syncSelBar();
+}
+export function dropPages(from, to) {
+  const sel = state.pageSel.has(from) ? selIndices() : [from];
+  pushHistory('reorder pages');
+  const moving = sel.map(i => state.doc.pages[i]);
+  const rest = state.doc.pages.filter((_, i) => !sel.includes(i));
+  const targetObj = state.doc.pages[to];
+  let at = rest.indexOf(targetObj);
+  if (at < 0) at = rest.length;
+  if (from < to) at = Math.min(rest.length, at + 1);
+  rest.splice(at, 0, ...moving);
+  state.doc.pages = rest;
+  state.pageSel.clear();
+  markDirty(); layoutViewer(); renderThumbs(); syncSelBar();
+}
+
 /* ---------- thumbnails ---------- */
 export async function renderThumbs() {
   const wrap = $('#thumbs');
   if (!wrap || !state.doc) return;
   wrap.innerHTML = '';
   state.doc.pages.forEach((p, i) => {
-    const item = h('div', { class: 'thumb-item', 'data-idx': i, onclick: () => scrollToPage(i) });
+    const picked = state.pageSel.has(i);
+    const item = h('div', {
+      class: 'thumb-item' + (picked ? ' picked' : ''), 'data-idx': i, draggable: 'true',
+      onclick: () => scrollToPage(i)
+    });
     const c = h('canvas', { width: 120, height: 160 });
     item.append(c);
     item.append(h('span', { class: 'num' }, String(i + 1)));
+    const pick = h('div', {
+      class: 'pick', title: 'تحديد الصفحة',
+      onclick: e => { e.stopPropagation(); togglePageSel(i); }
+    }, picked ? '✓' : '');
+    item.append(pick);
+    item.addEventListener('dragstart', e => {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(i));
+      item.classList.add('dragging');
+    });
+    item.addEventListener('dragend', () => {
+      item.classList.remove('dragging');
+      wrap.querySelectorAll('.drop-target').forEach(n => n.classList.remove('drop-target'));
+    });
+    item.addEventListener('dragover', e => { e.preventDefault(); item.classList.add('drop-target'); });
+    item.addEventListener('dragleave', () => item.classList.remove('drop-target'));
+    item.addEventListener('drop', e => {
+      e.preventDefault();
+      item.classList.remove('drop-target');
+      const from = +e.dataTransfer.getData('text/plain');
+      if (!Number.isFinite(from) || from === i) return;
+      dropPages(from, i);
+    });
     item.append(h('div', { class: 'tact' },
       h('button', { title: 'تدوير', onclick: e => { e.stopPropagation(); rotatePage(i); } }, '⟳'),
       h('button', { title: 'حذف', onclick: e => { e.stopPropagation(); deletePage(i); } }, '🗑'),
@@ -622,6 +726,7 @@ export async function renderThumbs() {
     wrap.append(item);
     drawThumb(p, c);
   });
+  syncSelBar();
 }
 async function drawThumb(p, canvas) {
   try {

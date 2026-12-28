@@ -85,6 +85,9 @@ export const state = {
   search: { q: '', hits: [], idx: 0 },
   dirty: false,
 };
+/* debug hook for automated checks (read-only use) */
+try { if (typeof window !== 'undefined') window.__pmpState = state; } catch (e) {}
+
 export const hist = { undo: [], redo: [], limit: 120 };
 
 /* ---------- history ---------- */
