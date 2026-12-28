@@ -377,3 +377,14 @@ progress{width:100%;height:8px;accent-color:var(--accent)}
 .font-preview{flex:0 0 auto;padding:4px 12px;border-radius:9px;background:#fff;color:#111;
   border:1px solid var(--line);min-width:96px;text-align:center;white-space:nowrap;line-height:1.5}
 .font-preview.hidden{display:none}
+
+/* ---------- selectable PDF text layer (pdf.js) ---------- */
+.text-layer{position:absolute;inset:0;overflow:hidden;line-height:1;text-size-adjust:none;
+  forced-color-adjust:none;transform-origin:0 0;z-index:2;opacity:0;pointer-events:none;user-select:none}
+.text-layer span,.text-layer br{color:transparent;position:absolute;white-space:pre;cursor:text;transform-origin:0% 0%}
+.text-layer .endOfContent{display:block;position:absolute;inset:100% 0 0;z-index:-1;cursor:default;user-select:none}
+body.text-select .text-layer{opacity:1;pointer-events:auto;user-select:text}
+body.text-select .annot-layer{pointer-events:none}
+body.text-select .viewer{cursor:text}
+.text-layer ::selection{background:rgba(26,115,232,.35);color:transparent}
+#btn-textsel.active{background:linear-gradient(180deg,#2b1420,#1d1018);color:#ffd9df;box-shadow:inset 0 0 0 1px rgba(200,16,46,.55)}

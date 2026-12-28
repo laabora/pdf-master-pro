@@ -6,7 +6,7 @@ import {
 } from './core.js';
 import {
   loadSource, getSource, getPdfPage, layoutViewer, renderPageCanvas, rerenderAll, withPageLock,
-  setZoom, zoomIn, zoomOut, fitZoom, setViewMode, scrollToPage, updatePageIndicator, bindPinch,
+  setZoom, zoomIn, zoomOut, fitZoom, setViewMode, scrollToPage, updatePageIndicator, bindPinch, setTextSelectMode,
   searchDoc, gotoHit, paintSearchHighlights, pageDisplaySize, viewer, setDark, pageText
 } from './viewer.js';
 import {
@@ -288,6 +288,11 @@ function bindEditor() {
   $('#psel-dup').onclick = duplicateSelectedPages;
   $('#psel-del').onclick = deleteSelectedPages;
   $('#psel-clear').onclick = clearPageSel;
+  $('#btn-textsel').onclick = () => {
+    const on = !document.body.classList.contains('text-select');
+    setTextSelectMode(on);
+    if (on) { setTool('select'); toast('اسحب على النص لتحديده، وبعدين Ctrl+C للنسخ'); }
+  };
   $('#btn-zoom-in').onclick = zoomIn;
   $('#btn-zoom-out').onclick = zoomOut;
   $('#btn-zoom-fit').onclick = fitZoom;
@@ -446,7 +451,7 @@ function bindEditor() {
       if (state.selected) { e.preventDefault(); deleteSelected(); }
       else if (state.multi && state.multi.ids.length) { e.preventDefault(); deleteMulti(); }
     }
-    else if (e.key === 'Escape') { clearSelection(); clearMulti(); $('#searchbar').classList.add('hidden'); }
+    else if (e.key === 'Escape') { clearSelection(); clearMulti(); setTextSelectMode(false); $('#searchbar').classList.add('hidden'); }
     else if (e.key === '+' || e.key === '=') zoomIn();
     else if (e.key === '-') zoomOut();
   });

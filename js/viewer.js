@@ -65,6 +65,7 @@ export function layoutViewer() {
     const box = h('div', { class: 'page-box', 'data-pid': p.pid, 'data-idx': i });
     box.append(
       h('canvas', { class: 'page-canvas' }),
+      h('div', { class: 'text-layer' }),
       h('div', { class: 'hl-layer' }),
       h('div', { class: 'annot-layer' }),
       h('span', { class: 'page-num' }, String(i + 1))
@@ -148,6 +149,7 @@ export async function renderPageCanvas(box) {
       await task.promise;
       renderTasks.delete(p.pid);
     });
+    buildTextLayer(box, pg, vp, scale);
     box.dataset.rendered = '1';
     updatePageIndicator();
     document.dispatchEvent(new CustomEvent('page:rendered', { detail: { pid: p.pid, idx } }));
@@ -164,6 +166,34 @@ export async function renderPageCanvas(box) {
   } finally {
     box.dataset.rendering = '0';
   }
+}
+
+/* ---------- selectable original text (pdf.js text layer) ---------- */
+const textLayerJobs = new Map();
+async function buildTextLayer(box, pg, vp, scale) {
+  const layer = box.querySelector('.text-layer');
+  if (!layer || !pdfjsLib.TextLayer) return;
+  const pid = box.dataset.pid;
+  const job = (textLayerJobs.get(pid) || 0) + 1;
+  textLayerJobs.set(pid, job);
+  layer.innerHTML = '';
+  layer.style.setProperty('--scale-factor', String(scale));
+  layer.style.width = Math.floor(vp.width) + 'px';
+  layer.style.height = Math.floor(vp.height) + 'px';
+  try {
+    const textContent = await pg.getTextContent();
+    if (textLayerJobs.get(pid) !== job) return; // superseded by a newer render
+    const tl = new pdfjsLib.TextLayer({ textContentSource: textContent, container: layer, viewport: vp });
+    await tl.render();
+  } catch (e) { /* text layer is an enhancement; the page still works without it */ }
+}
+export function setTextSelectMode(on) {
+  document.body.classList.toggle('text-select', !!on);
+  const b = document.getElementById('btn-textsel');
+  if (b) b.classList.toggle('active', !!on);
+}
+export function toggleTextSelectMode() {
+  setTextSelectMode(!document.body.classList.contains('text-select'));
 }
 
 export async function rerenderAll() {
