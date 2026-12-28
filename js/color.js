@@ -79,8 +79,19 @@ export function openColorStudio(initial, { title = 'Color Studio', onLive, onDon
 
   const preview = h('div', { class: 'preview-swatch' });
   const hexLabel = h('div', { class: 'preview-hex' });
+  const nativePick = h('input', {
+    type: 'color', id: 'native-color', value: '#c8102e',
+    title: 'منتقي ألوان النظام',
+    style: {
+      width: '46px', height: '46px', padding: '0', border: '1px solid #ffffff33',
+      borderRadius: '12px', background: 'transparent', cursor: 'pointer'
+    }
+  });
+  const nativeBtn = h('button', { class: 'chip', id: 'native-color-btn', title: 'منتقي ألوان النظام' }, '🎨 منتقي النظام');
   const controls = h('div', { class: 'studio-controls' },
-    h('div', { class: 'preview-row' }, preview, h('div', {}, hexLabel, h('div', { class: 'hint' }, 'معاينة مباشرة')))
+    h('div', { class: 'preview-row' }, preview,
+      h('div', { style: { flex: '1' } }, hexLabel, h('div', { class: 'hint' }, 'معاينة مباشرة')),
+      nativePick)
   );
 
   const mkSlider = (label, min, max, val, unit, onInput) => {
@@ -167,6 +178,7 @@ export function openColorStudio(initial, { title = 'Color Studio', onLive, onDon
       cursor.style.top = `${100 + Math.sin(rad) * rr}px`;
       cursor.style.background = hex;
       if (document.activeElement !== inHex) inHex.value = hex.toUpperCase();
+      if (document.activeElement !== nativePick) nativePick.value = hex.toLowerCase();
       if (document.activeElement !== inR) { inR.value = rgb[0]; inG.value = rgb[1]; inB.value = rgb[2]; }
       const hsl = rgbToHsl(...rgb);
       if (document.activeElement !== inHh) { inHh.value = hsl[0]; inSl.value = hsl[1]; inLl.value = hsl[2]; }
@@ -223,6 +235,24 @@ export function openColorStudio(initial, { title = 'Color Studio', onLive, onDon
     if (!palettes[0].colors.includes(hex)) palettes[0].colors.push(hex);
     setPalettes(palettes); saveSettings(); renderSwatches(); toast('اتحفظ في المفضلة', 'ok');
   });
+
+  // native system colour picker (input type=color) — two-way sync
+  nativePick.addEventListener('input', () => {
+    const rgb = hexToRgb(nativePick.value);
+    if (rgb) syncFromRgb(rgb);
+  });
+  nativePick.addEventListener('change', () => {
+    const rgb = hexToRgb(nativePick.value);
+    if (rgb) syncFromRgb(rgb);
+  });
+  nativeBtn.addEventListener('click', () => {
+    if (typeof nativePick.showPicker === 'function') {
+      try { nativePick.showPicker(); return; } catch (e) { /* fall through */ }
+    }
+    nativePick.click();
+  });
+  controls.append(nativeBtn);
+  controls.append(h('div', { class: 'hint', style: { marginTop: '2px' } }, 'منتقي ألوان النظام بيفتح كل ألوان ودرجات الجهاز.'));
 
   renderSwatches();
   draw();

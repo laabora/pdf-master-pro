@@ -133,3 +133,27 @@ site/
 
 `test/` فيها سكربتات Puppeteer بتشغّل التطبيق في Chrome وتختبر السيناريوهات الحقيقية
 (فتح ملف، تحرير، تراجع، تصدير، ملف 40 صفحة، تدوير، دمج، ضغط، إعادة فتح الجلسة، OCR).
+
+## تطبيق أندرويد (APK)
+
+`downloads/pdf-master-pro.apk` (21 KB، موقّع، minSdk 24 / target 33) — تطبيق WebView يفتح نسخة الويب المنشورة،
+بيدعم اختيار الملفات من الجهاز، تنزيل الملفات المصدَّرة، وزر الرجوع.
+
+بناء نفس الـAPK من المصدر بدون Gradle:
+
+```bash
+# 1) Android SDK: build-tools 33.0.2 + platform android-33 (android.jar)
+# 2) JDK 17
+aapt2 compile --dir res -o build/res.zip
+aapt2 link -o build/app-unsigned.apk -I android.jar --manifest AndroidManifest.xml \
+    build/res.zip --java build/gen --min-sdk-version 24 --target-sdk-version 33 \
+    --version-code 1 --version-name "1.0"
+javac -encoding UTF-8 --release 11 -classpath android.jar -d build/classes \
+    java/com/laabora/pdfmasterpro/MainActivity.java build/gen/com/laabora/pdfmasterpro/R.java
+d8 --lib android.jar --min-api 24 --output build build/classes/com/laabora/pdfmasterpro/*.class
+cp build/app-unsigned.apk build/app.apk && zip -j build/app.apk build/classes.dex
+zipalign -f 4 build/app.apk build/app-aligned.apk
+apksigner sign --ks keystore.jks --out pdf-master-pro.apk build/app-aligned.apk
+```
+
+المصدر: `android/app/` (Manifest + MainActivity + res).
