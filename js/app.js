@@ -366,6 +366,7 @@ function bindEditor() {
   $('#opt-size').addEventListener('input', e => {
     state.style.size = +e.target.value;
     applyStyleLive('size');
+    updateFontPreview();
   });
   $('#opt-opacity').addEventListener('input', e => {
     state.style.opacity = +e.target.value;
@@ -374,6 +375,7 @@ function bindEditor() {
   $('#opt-font').addEventListener('change', e => {
     state.style.font = e.target.value;
     applyStyleLive('font');
+    updateFontPreview();
   });
   $('#opt-shape-kind').onclick = () => toggleShapePicker();
   const tf = (key, el, on, off) => {
@@ -381,6 +383,7 @@ function bindEditor() {
       state.style[key] = !state.style[key];
       el.classList.toggle('on', !!state.style[key]);
       if (state.selected && state.selected.obj.type === 'text') setSelectedStyle({ [key]: state.style[key] });
+      updateFontPreview();
       saveSettings();
     };
   };
@@ -479,6 +482,7 @@ export function setTool(tool) {
   }
   $('#opt-size').max = tool === 'highlighter' ? 60 : (tool === 'eraser' ? 60 : 80);
   if (tool === 'text') { state.style.size = 16; $('#opt-size').max = 80; $('#opt-size').value = 16; }
+  updateFontPreview();
   updateColorChip();
   $$('.page-box .annot-layer').forEach(l => {
     l.style.touchAction = selectLike ? 'pan-y' : 'none';
@@ -629,6 +633,19 @@ function applyStyleLive(kind = 'size') {
   }
   updateColorChip();
   saveSettings();
+}
+
+/* ---------- live font preview ---------- */
+export function updateFontPreview() {
+  const el = document.getElementById('font-preview');
+  if (!el) return;
+  const st = state.style;
+  el.style.fontFamily = st.font || 'Cairo, sans-serif';
+  el.style.fontWeight = st.bold ? '700' : '400';
+  el.style.fontStyle = st.italic ? 'italic' : 'normal';
+  el.style.textDecoration = st.underline ? 'underline' : 'none';
+  el.style.fontSize = Math.min(28, Math.max(13, (st.size || 16) * 0.9)) + 'px';
+  el.classList.toggle('hidden', state.tool !== 'text');
 }
 
 /* ---------- page multi-select ---------- */
