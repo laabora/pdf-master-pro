@@ -11,18 +11,30 @@ export async function openDiagnostics() {
   add('User agent', null, navigator.userAgent);
   add('Online', navigator.onLine);
   add('Worker', typeof Worker === 'function');
-  // module worker
+  const testWorker = (type) => new Promise(res => {
+    let w;
+    try {
+      const code = "self.onmessage = e => self.postMessage('pong:' + e.data);";
+      const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+      w = type ? new Worker(url, { type }) : new Worker(url);
+      const t = setTimeout(() => { try { w.terminate(); } catch (e) {} res('timeout'); }, 6000);
+      w.onmessage = e => { clearTimeout(t); try { w.terminate(); } catch (err) {} URL.revokeObjectURL(url); res(e.data); };
+      w.onerror = e => { clearTimeout(t); try { w.terminate(); } catch (err) {} URL.revokeObjectURL(url); res('error: ' + (e.message || 'worker')); };
+      w.postMessage('x');
+    } catch (e) {
+      res('throw: ' + (e && e.message ? e.message : e));
+    }
+  });
+  const classic = await testWorker(null);
+  add('classic worker', classic === 'pong:x', String(classic));
+  const mod = await testWorker('module');
+  add('module worker', mod === 'pong:x', String(mod));
+  // does the PDF.js worker file load and answer?
   try {
-    const url = new URL('vendor/pdf.worker.min.mjs', document.baseURI).href;
-    const r = await fetch(url, { method: 'GET' });
+    const wurl = new URL('vendor/pdf.worker.min.mjs', document.baseURI).href;
+    const r = await fetch(wurl, { method: 'GET' });
     add('worker file', r.ok, `${r.status} ${r.headers.get('content-type') || ''}`);
-    const code = `import ${JSON.stringify(url)}; postMessage('pong');`;
-    const blobUrl = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
-    const w = new Worker(blobUrl, { type: 'module' });
-    const pong = await new Promise(res => { const t = setTimeout(() => res('timeout'), 6000); w.onmessage = e => { clearTimeout(t); res(e.data); }; w.onerror = e => { clearTimeout(t); res('error: ' + (e.message || 'worker')); }; });
-    w.terminate(); URL.revokeObjectURL(blobUrl);
-    add('module worker', pong === 'pong', String(pong));
-  } catch (e) { add('module worker', false, e.message); }
+  } catch (e) { add('worker file', false, e.message); }
   try {
     const dbReq = indexedDB.open('diag-test', 1);
     const okDb = await new Promise(res => { dbReq.onsuccess = () => { dbReq.result.close(); res(true); }; dbReq.onerror = () => res(false); });
@@ -46,8 +58,8 @@ export async function openDiagnostics() {
     c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
     const ctx = c.getContext('2d'); ctx.direction = 'ltr';
     await pg.render({ canvasContext: ctx, viewport: vp }).promise;
-    add('PDF.js parse+render', true, `${doc.numPages} page in ${Math.round(performance.now() - t0)}ms`);
-  } catch (e) { add('PDF.js parse+render', false, (e && (e.name + ': ' + e.message)) || String(e)); }
+    add('PDF.js worker + render', true, `${doc.numPages} page in ${Math.round(performance.now() - t0)}ms${window.__pdfWorkerFallback ? ' (fallback worker)' : ''}`);
+  } catch (e) { add('PDF.js worker + render', false, (e && (e.name + ': ' + e.message)) || String(e)); }
   add('Screen', null, `${innerWidth}x${innerHeight} dpr${devicePixelRatio}`);
   return m;
 }

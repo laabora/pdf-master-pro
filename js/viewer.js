@@ -27,6 +27,8 @@ export async function loadSource(bytes, name, password, forcedId) {
   } catch (e) {
     // some mobile browsers fail to start the PDF.js worker; retry with a fresh worker instance
     if (e && (e.name === 'PasswordException' || e.name === 'InvalidPDFException')) throw e;
+    window.__pdfWorkerFallback = true;
+    console.warn('PDF.js worker failed, retrying with a fresh worker:', e && e.message);
     const worker = new pdfjsLib.PDFWorker({ name: 'retry-' + Date.now() });
     doc = await pdfjsLib.getDocument({ data: bytes.slice(0), password, isEvalSupported: false, worker }).promise;
   }
