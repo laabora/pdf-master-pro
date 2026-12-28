@@ -216,7 +216,8 @@ export async function docText() {
 export async function findMatches(q) {
   const hits = [];
   if (!q) return hits;
-  const norm = s => String(s || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
+  const norm = s => String(s || '').normalize('NFKC').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
+  const nq = norm(q);
   for (let i = 0; i < state.doc.pages.length; i++) {
     const p = state.doc.pages[i];
     let tc;
@@ -224,19 +225,68 @@ export async function findMatches(q) {
     const pg = await getPdfPage(p.src, p.index);
     const rot = (pg.rotate + (p.rot || 0)) % 360;
     const vp = pg.getViewport({ scale: 1, rotation: rot });
+    const rectOf = items => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const it of items) {
+        const h = it.height || Math.abs(it.transform[3]) || 10;
+        const a = vp.convertToViewportPoint(it.transform[4], it.transform[5] + h);
+        const b = vp.convertToViewportPoint(it.transform[4] + it.width, it.transform[5]);
+        x0 = Math.min(x0, a[0], b[0]); y0 = Math.min(y0, a[1], b[1]);
+        x1 = Math.max(x1, a[0], b[0]); y1 = Math.max(y1, a[1], b[1]);
+      }
+      if (!Number.isFinite(x0)) return null;
+      return { x: x0 / vp.width, y: y0 / vp.height, w: (x1 - x0) / vp.width, h: (y1 - y0) / vp.height };
+    };
+
+    // 1) whole-item matches (PDFs that store one word per item)
     for (const it of tc.items) {
       if (!it.str || !it.str.trim()) continue;
-      const at = norm(it.str).indexOf(norm(q));
-      if (at < 0) continue;
-      const x0 = it.transform[4], y0 = it.transform[5];
-      const wUser = it.width, hUser = it.height || Math.abs(it.transform[3]) || 10;
-      const a = vp.convertToViewportPoint(x0, y0 + hUser);
-      const b = vp.convertToViewportPoint(x0 + wUser, y0);
-      hits.push({
-        page: i,
-        rect: { x: Math.min(a[0], b[0]) / vp.width, y: Math.min(a[1], b[1]) / vp.height, w: Math.abs(b[0] - a[0]) / vp.width, h: Math.abs(b[1] - a[1]) / vp.height },
-        text: it.str, size: hUser * 0.9
-      });
+      if (norm(it.str).indexOf(nq) < 0) continue;
+      const rect = rectOf([it]);
+      if (rect) hits.push({ page: i, rect, text: it.str, size: (it.height || 10) * 0.9, items: [it] });
+    }
+
+    // 2) line-level matches (PDFs that store one glyph per item, common for Arabic)
+    if (!hits.some(h => h.page === i)) {
+      const items = tc.items.filter(it => it.str && it.str.trim());
+      // cluster by baseline with a tolerance: glyph runs of one line rarely sit
+      // on exactly the same y, and rounding can split a word in two
+      const sorted = items.slice().sort((a, b) => b.transform[5] - a.transform[5]);
+      const lineGroups = [];
+      for (const it of sorted) {
+        const h = Math.abs(it.transform[3]) || it.height || 10;
+        const tol = Math.max(2, h * 0.45);
+        const g = lineGroups[lineGroups.length - 1];
+        if (g && Math.abs(g.y - it.transform[5]) <= tol) g.items.push(it);
+        else lineGroups.push({ y: it.transform[5], items: [it] });
+      }
+      for (const { items: line } of lineGroups) {
+        line.sort((a, b) => a.transform[4] - b.transform[4]);
+        let str = '', map = [];
+        for (const it of line) {
+          const ns = norm(it.str);
+          for (let k = 0; k < ns.length; k++) { str += ns[k]; map.push(it); }
+        }
+        const variants = [str, [...str].reverse().join('')];
+        let found = false;
+        for (const v of variants) {
+          let from = 0;
+          while (true) {
+            const at = v.indexOf(nq, from);
+            if (at < 0) break;
+            const covered = new Set();
+            const isRev = v !== str;
+            for (let k = at; k < at + nq.length && k < map.length; k++) {
+              const idx = isRev ? (map.length - 1 - k) : k;
+              if (map[idx]) covered.add(map[idx]);
+            }
+            const rect = rectOf([...covered]);
+            if (rect) { hits.push({ page: i, rect, text: q, size: (line[0].height || 10) * 0.9, items: [...covered] }); found = true; }
+            from = at + Math.max(1, nq.length);
+          }
+          if (found) break;
+        }
+      }
     }
   }
   return hits;
