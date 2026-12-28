@@ -3,6 +3,7 @@ import { $, state, h, modal, toast, withBusy, busy, download, uid, clamp, pushHi
 import { getPdfPage, pageDisplaySize, renderPageCanvas, pageText, viewer, layoutViewer, loadSource, getSource, withPageLock } from './viewer.js';
 import { buildPdf } from './export.js';
 import { renderAllOverlays } from './annotate.js';
+import * as pdfjsLib from '../vendor/pdf.min.mjs';
 
 const PL = window.PDFLib;
 
@@ -160,33 +161,42 @@ export async function extractImages(onProgress) {
         const img = await new Promise(res => {
           try {
             const objs = pg.objs;
-            if (objs.has(name)) return res(objs.get(name));
+            if (!objs) return res(null);
+            let cached;
+            try { cached = objs.get(name); } catch (e) { cached = null; }  // v5 throws when unresolved
+            if (cached) return res(cached);
             objs.get(name, res);
+            setTimeout(() => res(null), 4000);
           } catch (e) { res(null); }
         });
-        if (!img || !img.width) continue;
+        if (!img) continue;
         const c = document.createElement('canvas');
-        c.width = img.width; c.height = img.height;
         const ctx = c.getContext('2d');
-        const id = ctx.createImageData(img.width, img.height);
-        const src = img.data;
-        if (src && src.length >= img.width * img.height * 3) {
-          for (let q = 0; q < img.width * img.height; q++) {
-            id.data[q * 4] = src[q * (src.length / (img.width * img.height))];
-            id.data[q * 4 + 1] = src[q * (src.length / (img.width * img.height)) + 1];
-            id.data[q * 4 + 2] = src[q * (src.length / (img.width * img.height)) + 2];
-            id.data[q * 4 + 3] = 255;
+        if (img.bitmap) {                       // modern pdf.js path
+          c.width = img.bitmap.width; c.height = img.bitmap.height;
+          ctx.drawImage(img.bitmap, 0, 0);
+        } else if (img.data && img.width && img.height) {
+          c.width = img.width; c.height = img.height;
+          const id = ctx.createImageData(img.width, img.height);
+          const px = img.width * img.height;
+          const stride = img.data.length / px;   // 1 = gray, 3 = rgb, 4 = rgba
+          for (let q = 0; q < px; q++) {
+            const o = q * stride;
+            id.data[q * 4] = img.data[o];
+            id.data[q * 4 + 1] = stride >= 3 ? img.data[o + 1] : img.data[o];
+            id.data[q * 4 + 2] = stride >= 3 ? img.data[o + 2] : img.data[o];
+            id.data[q * 4 + 3] = stride === 4 ? img.data[o + 3] : 255;
           }
           ctx.putImageData(id, 0, 0);
-          found.push({ page: i + 1, name: `p${i + 1}-${name.slice(-6)}.png`, dataUrl: c.toDataURL('image/png') });
-        }
+        } else { continue; }
+        found.push({ page: i + 1, name: `p${i + 1}-${String(name).slice(-6)}.png`, dataUrl: c.toDataURL('image/png') });
       }
     } catch (e) { console.warn('extract images page', i, e); }
     onProgress && onProgress((i + 1) / pages.length);
   }
   return found;
 }
-function pdfjsOPS() { return window.__pdfjsOPS || {}; }
+function pdfjsOPS() { return (pdfjsLib && pdfjsLib.OPS) || window.__pdfjsOPS || {}; }
 
 /* ================= text extraction ================= */
 export async function docText() {
