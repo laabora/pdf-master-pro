@@ -421,3 +421,43 @@ export function setDark(on) {
   state.dark = on;
   document.body.classList.toggle('dark-page', on);
 }
+
+/* ---------- pinch to zoom (two fingers) ---------- */
+export function bindPinch() {
+  const v = viewer();
+  if (!v || v.dataset.pinch === '1') return;
+  v.dataset.pinch = '1';
+  const pts = new Map();
+  let startDist = 0, startZoom = 1, raf = 0;
+  const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  v.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'touch') return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2) {
+      startDist = dist(); startZoom = state.zoom;
+      document.dispatchEvent(new CustomEvent('gesture:pinch', { detail: { active: true } }));
+    }
+  }, true);
+  v.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size !== 2 || !startDist) return;
+    const z = clamp(startZoom * (dist() / startDist), 0.15, 6);
+    if (Math.abs(z - state.zoom) / state.zoom < 0.008) return;
+    state.zoom = z; state.fit = false;
+    const lbl = $('#zoom-label'); if (lbl) lbl.textContent = Math.round(z * 100) + '%';
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; rerenderAll(); });
+    e.preventDefault();
+  }, true);
+  const up = e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    if (pts.size < 2 && startDist) {
+      startDist = 0;
+      setZoom(state.zoom); // final crisp re-render at the settled zoom
+      document.dispatchEvent(new CustomEvent('gesture:pinch', { detail: { active: false } }));
+    }
+  };
+  v.addEventListener('pointerup', up, true);
+  v.addEventListener('pointercancel', up, true);
+}

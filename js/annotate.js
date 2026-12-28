@@ -41,16 +41,26 @@ export function renderOverlay(box) {
   layer.append(svg);
 
   for (const o of p.objs) {
-    if (o.type === 'ink') svg.append(inkPath(o, W, H));
-    else if (o.type === 'line') svg.append(lineEl(o, W, H));
-    else if (o.type === 'shape') svg.append(shapeEl(o, W, H));
-    else if (o.type === 'cover') svg.append(svgEl('rect', {
+    let node = null;
+    if (o.type === 'ink') node = inkPath(o, W, H);
+    else if (o.type === 'line') node = lineEl(o, W, H);
+    else if (o.type === 'shape') node = shapeEl(o, W, H);
+    else if (o.type === 'cover') node = svgEl('rect', {
       x: o.x * W, y: o.y * H, width: o.w * W, height: o.h * H,
       fill: o.color || '#ffffff', opacity: (o.opacity ?? 100) / 100
-    }));
-    else if (o.type === 'text') layer.append(textNode(o, W, H, scale, box));
-    else if (o.type === 'image') layer.append(imageNode(o, W, H, box));
-    else if (o.type === 'note') layer.append(noteNode(o, W, H, box));
+    });
+    else if (o.type === 'text') node = textNode(o, W, H, scale, box);
+    else if (o.type === 'image') node = imageNode(o, W, H, box);
+    else if (o.type === 'note') node = noteNode(o, W, H, box);
+    if (!node) continue;
+    if (!node.getAttribute('data-oid')) node.setAttribute('data-oid', o.id);
+    layer.append(node);
+  }
+  if (state.multi && state.multi.page === idx) {
+    for (const id of state.multi.ids) {
+      const n = layer.querySelector(`[data-oid="${id}"]`);
+      if (n) n.classList.add('sel');
+    }
   }
   layer.classList.toggle('pen-mode', state.tool !== 'select');
   layer.style.touchAction = state.tool === 'select' ? 'pan-y' : 'none';
@@ -275,6 +285,65 @@ function hitTest(objs, x, y, boxW, boxH) {
   return null;
 }
 
+/* ================= region selection (lasso / marquee) ================= */
+export function clearMulti() {
+  if (!state.multi) return;
+  state.multi = null;
+  renderAllOverlays();
+  document.dispatchEvent(new CustomEvent('sel:changed'));
+}
+export function objBBox(o) {
+  if (o.type === 'ink') {
+    let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+    for (const [x, y] of o.points) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    return { x0, y0, x1, y1 };
+  }
+  if (o.type === 'line') return { x0: Math.min(o.x1, o.x2), y0: Math.min(o.y1, o.y2), x1: Math.max(o.x1, o.x2), y1: Math.max(o.y1, o.y2) };
+  if (o.type === 'note') return { x0: o.x - 0.012, y0: o.y - 0.012, x1: o.x + 0.012, y1: o.y + 0.012 };
+  const x0 = Math.min(o.x, o.x + (o.w || 0)), x1 = Math.max(o.x, o.x + (o.w || 0));
+  const y0 = Math.min(o.y, o.y + (o.h || 0)), y1 = Math.max(o.y, o.y + (o.h || 0));
+  return { x0, y0, x1, y1 };
+}
+function pointInPoly(x, y, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+  }
+  return inside;
+}
+function pickInRegion(page, region, mode) {
+  const ids = [];
+  for (const o of page.objs) {
+    const b = objBBox(o);
+    if (mode === 'marquee') {
+      if (b.x1 >= region.x0 && b.x0 <= region.x1 && b.y1 >= region.y0 && b.y0 <= region.y1) ids.push(o.id);
+    } else {
+      const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+      if (pointInPoly(cx, cy, region) || pointInPoly(b.x0, b.y0, region) || pointInPoly(b.x1, b.y1, region)) ids.push(o.id);
+    }
+  }
+  return ids;
+}
+export function deleteMulti() {
+  if (!state.multi || !state.multi.ids.length) return false;
+  const { page, ids } = state.multi;
+  pushHistory('delete group');
+  state.doc.pages[page].objs = state.doc.pages[page].objs.filter(o => !ids.includes(o.id));
+  state.multi = null;
+  markDirty(); renderAllOverlays();
+  document.dispatchEvent(new CustomEvent('sel:changed'));
+  return true;
+}
+export function setMultiColor(color) {
+  if (!state.multi || !state.multi.ids.length) return false;
+  const { page, ids } = state.multi;
+  pushHistory('group colour');
+  for (const o of state.doc.pages[page].objs) if (ids.includes(o.id) && o.type !== 'image') o.color = color;
+  markDirty(); renderAllOverlays();
+  return true;
+}
+
 /* ================= pointer handling ================= */
 let drag = null;
 
@@ -283,6 +352,7 @@ export function bindViewerPointer() {
   if (!v || v.dataset.bound === '1') return;
   v.dataset.bound = '1';
 
+  document.addEventListener('gesture:pinch', e => { if (e.detail && e.detail.active) drag = null; });
   v.addEventListener('pointerdown', e => {
     const layer = e.target.closest('.annot-layer');
     if (!layer || !state.doc) return;
@@ -305,20 +375,42 @@ export function bindViewerPointer() {
 
     const tool = state.tool;
 
+    /* region selection tools */
+    if (tool === 'lasso' || tool === 'marquee') {
+      e.preventDefault();
+      clearSelection();
+      const svg = layer.querySelector('svg.shape-layer');
+      const ghost = tool === 'marquee'
+        ? svgEl('rect', { class: 'sel-ghost', fill: 'rgba(26,115,232,.12)', stroke: '#1a73e8', 'stroke-width': 1.5, 'stroke-dasharray': '5 4', 'vector-effect': 'non-scaling-stroke' })
+        : svgEl('polygon', { class: 'sel-ghost', fill: 'rgba(26,115,232,.12)', stroke: '#1a73e8', 'stroke-width': 1.5, 'stroke-dasharray': '5 4', 'vector-effect': 'non-scaling-stroke' });
+      if (svg) svg.append(ghost);
+      drag = { kind: 'region', idx, box, layer, start: pt, mode: tool, ghost, W, H, path: [[pt.x, pt.y]] };
+      layer.setPointerCapture(e.pointerId);
+      return;
+    }
+
     /* select tool */
     if (tool === 'select') {
       const node = e.target.closest('[data-oid]');
       let obj = null;
       if (node) obj = page.objs.find(o => o.id === node.dataset.oid);
       if (!obj) obj = hitTest(page.objs, pt.x, pt.y, layer.clientWidth, layer.clientHeight);
+      if (obj && state.multi && state.multi.page === idx && state.multi.ids.includes(obj.id)) {
+        const group = page.objs.filter(o => state.multi.ids.includes(o.id)).map(o => ({ o, orig: JSON.parse(JSON.stringify(o)) }));
+        drag = { kind: 'moveMulti', idx, box, layer, start: pt, group, moved: false };
+        layer.setPointerCapture(e.pointerId);
+        e.preventDefault();
+        return;
+      }
       if (obj) {
+        clearMulti();
         selectObj(idx, obj);
         if (obj.type === 'note') { openNoteEditor(idx, obj); return; }
         drag = { kind: 'move', o: obj, idx, box, start: pt, orig: JSON.parse(JSON.stringify(obj)), layer, moved: false };
         layer.setPointerCapture(e.pointerId);
         e.preventDefault();
       } else {
-        clearSelection();
+        clearSelection(); clearMulti();
       }
       return;
     }
@@ -429,6 +521,33 @@ export function bindViewerPointer() {
       return;
     }
 
+    if (drag.kind === 'region') {
+      const W = drag.W, H = drag.H;
+      drag.end = pt;
+      if (drag.mode === 'marquee') {
+        const x = Math.min(drag.start.x, pt.x) * W, y = Math.min(drag.start.y, pt.y) * H;
+        drag.ghost.setAttribute('x', x); drag.ghost.setAttribute('y', y);
+        drag.ghost.setAttribute('width', Math.abs(pt.x - drag.start.x) * W);
+        drag.ghost.setAttribute('height', Math.abs(pt.y - drag.start.y) * H);
+      } else {
+        drag.path.push([pt.x, pt.y]);
+        drag.ghost.setAttribute('points', drag.path.map(([x, y]) => `${(x * W).toFixed(2)},${(y * H).toFixed(2)}`).join(' '));
+      }
+      return;
+    }
+
+    if (drag.kind === 'moveMulti') {
+      const dx = pt.x - drag.start.x, dy = pt.y - drag.start.y;
+      for (const { o, orig } of drag.group) {
+        if (o.type === 'ink') o.points = orig.points.map(([x, y]) => [clamp(x + dx, 0, 1), clamp(y + dy, 0, 1)]);
+        else if (o.type === 'line') { o.x1 = orig.x1 + dx; o.y1 = orig.y1 + dy; o.x2 = orig.x2 + dx; o.y2 = orig.y2 + dy; }
+        else { o.x = orig.x + dx; o.y = orig.y + dy; }
+      }
+      drag.moved = drag.moved || Math.abs(dx) > 0.002 || Math.abs(dy) > 0.002;
+      renderOverlay(drag.box);
+      return;
+    }
+
     if (drag.kind === 'ink') {
       const last = drag.o.points[drag.o.points.length - 1];
       if (Math.hypot(pt.x - last[0], pt.y - last[1]) > 0.0015) {
@@ -481,6 +600,22 @@ export function bindViewerPointer() {
     const d = drag; drag = null;
     const page = state.doc.pages[d.idx];
     if (d.kind === 'move' && d.moved) markDirty();
+    if (d.kind === 'moveMulti' && d.moved) markDirty();
+    if (d.kind === 'region') {
+      const W = d.W, H = d.H;
+      let ids = [];
+      if (d.mode === 'marquee') {
+        const region = { x0: Math.min(d.start.x, d.end.x), x1: Math.max(d.start.x, d.end.x), y0: Math.min(d.start.y, d.end.y), y1: Math.max(d.start.y, d.end.y) };
+        if (region.x1 - region.x0 > 0.004 || region.y1 - region.y0 > 0.004) ids = pickInRegion(page, region, 'marquee');
+      } else if (d.path.length > 3) {
+        ids = pickInRegion(page, d.path, 'lasso');
+      }
+      state.multi = ids.length ? { page: d.idx, ids } : null;
+      if (ids.length) toast(`اتحدد ${ids.length} عنصر`);
+      document.dispatchEvent(new CustomEvent('sel:changed'));
+      renderOverlay(d.box);
+      return;
+    }
     if (d.kind === 'handle') { d.o.id === 'prev' || markDirty(); pushHistory('edit'); }
     if (d.kind === 'ink') { if (d.o.points.length > 1) { markDirty(); } else { page.objs = page.objs.filter(o => o !== d.o); renderOverlay(d.box); } }
     if (d.kind === 'erase') { markDirty(); }

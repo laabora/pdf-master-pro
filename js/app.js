@@ -6,11 +6,11 @@ import {
 } from './core.js';
 import {
   loadSource, getSource, getPdfPage, layoutViewer, renderPageCanvas, rerenderAll, withPageLock,
-  setZoom, zoomIn, zoomOut, fitZoom, setViewMode, scrollToPage, updatePageIndicator,
+  setZoom, zoomIn, zoomOut, fitZoom, setViewMode, scrollToPage, updatePageIndicator, bindPinch,
   searchDoc, gotoHit, paintSearchHighlights, pageDisplaySize, viewer, setDark, pageText
 } from './viewer.js';
 import {
-  bindViewerPointer, renderOverlay, renderAllOverlays, clearSelection, deleteSelected,
+  bindViewerPointer, renderOverlay, renderAllOverlays, clearSelection, deleteSelected, clearMulti, deleteMulti,
   duplicateSelected, bringToFront, setSelectedStyle, editText, addImageObject, TOOL_DEFAULTS, selectObj,
   SHAPES, SHAPE_LABEL, shapePolygon
 } from './annotate.js';
@@ -283,6 +283,7 @@ function bindEditor() {
   $('#btn-home').onclick = goHome;
   $('#btn-undo').onclick = () => { if (!undo()) toast('مفيش حاجة نتراجع عنها'); };
   $('#btn-redo').onclick = () => { if (!redo()) toast('مفيش حاجة نعيدها'); };
+  bindPinch();
   $('#btn-zoom-in').onclick = zoomIn;
   $('#btn-zoom-out').onclick = zoomOut;
   $('#btn-zoom-fit').onclick = fitZoom;
@@ -409,8 +410,11 @@ function bindEditor() {
     else if (meta && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
     else if (meta && e.key.toLowerCase() === 's') { e.preventDefault(); exportDialog(); }
     else if (meta && e.key.toLowerCase() === 'f') { e.preventDefault(); $('#btn-search').click(); }
-    else if (e.key === 'Delete' || e.key === 'Backspace') { if (state.selected) { e.preventDefault(); deleteSelected(); } }
-    else if (e.key === 'Escape') { clearSelection(); $('#searchbar').classList.add('hidden'); }
+    else if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (state.selected) { e.preventDefault(); deleteSelected(); }
+      else if (state.multi && state.multi.ids.length) { e.preventDefault(); deleteMulti(); }
+    }
+    else if (e.key === 'Escape') { clearSelection(); clearMulti(); $('#searchbar').classList.add('hidden'); }
     else if (e.key === '+' || e.key === '=') zoomIn();
     else if (e.key === '-') zoomOut();
   });
@@ -421,7 +425,8 @@ export function setTool(tool) {
   state.tool = tool;
   $$('#toolbar .tool').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
   const opts = $('#toolopts');
-  const show = tool !== 'select';
+  const selectLike = ['select', 'lasso', 'marquee'].includes(tool);
+  const show = !selectLike;
   opts.classList.toggle('hidden', !show);
   applyChromeHeights();
   $('#font-field').classList.toggle('hidden', tool !== 'text');
@@ -447,10 +452,12 @@ export function setTool(tool) {
   if (tool === 'text') { state.style.size = 16; $('#opt-size').max = 80; $('#opt-size').value = 16; }
   updateColorChip();
   $$('.page-box .annot-layer').forEach(l => {
-    l.style.touchAction = tool === 'select' ? 'pan-y' : 'none';
-    l.classList.toggle('pen-mode', tool !== 'select');
+    l.style.touchAction = selectLike ? 'pan-y' : 'none';
+    l.classList.toggle('pen-mode', !selectLike);
   });
-  if (tool === 'select') clearSelection();
+  if (tool === 'lasso' || tool === 'marquee') { clearSelection(); clearMulti(); }
+  else if (tool === 'select') { clearSelection(); }
+  else { clearSelection(); clearMulti(); }
   saveSettings();
   document.dispatchEvent(new CustomEvent('tool:changed', { detail: { tool } }));
 }
