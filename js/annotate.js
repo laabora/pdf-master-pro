@@ -2,6 +2,7 @@
 import { $, state, h, uid, clamp, pushHistory, markDirty, toast, modal } from './core.js';
 import { hexToCss } from './color.js';
 import { pageDisplaySize, viewer, rerenderAll } from './viewer.js';
+import { drawTextBlock } from './textpaint.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
 export function svgEl(tag, attrs = {}) {
@@ -147,21 +148,54 @@ function shapeEl(o, W, H) {
 }
 
 function textNode(o, W, H, scale, box) {
+  const cssW = Math.max(4, (o.w || 0.3) * W * scale);
+  let cssH = Math.max(4, (o.h || 0.05) * H * scale);
+  const q = Math.min(3, Math.max(1.5, (window.devicePixelRatio || 1) * 1.5));
+  const cv = h('canvas', { class: 'text-canvas' });
+  const needH = paintTextCanvas(cv, o, cssW, cssH, q);
+  if (needH > cssH) cssH = needH;
   const el = h('div', {
     class: 'obj text' + (state.selected && state.selected.obj === o ? ' sel' : ''),
     'data-oid': o.id,
     style: {
       left: (o.x * 100) + '%', top: (o.y * 100) + '%', width: (o.w * 100) + '%', height: (o.h * 100) + '%',
-      font: `${o.italic ? 'italic ' : ''}${o.bold ? '700' : '400'} ${(o.size * scale).toFixed(1)}px ${o.font}`,
-      color: o.color, opacity: (o.opacity ?? 100) / 100, textAlign: o.align || 'start',
-      textDecoration: o.underline ? 'underline' : 'none',
-      transform: o.rot ? `rotate(${o.rot}deg)` : '',
-      direction: o.dir || (/[\u0600-\u06FF]/.test(o.text || '') ? 'rtl' : 'ltr')
+      opacity: (o.opacity ?? 100) / 100,
+      transform: o.rot ? `rotate(${o.rot}deg)` : ''
     }
-  }, o.text || '');
+  }, cv);
   if (o.bg) el.style.background = o.bg;
   return el;
 }
+
+/* the preview uses the very same painter as the exported PDF, so Arabic
+   shaping, wrapping, underline and alignment look identical on screen */
+export function paintTextCanvas(cv, o, cssW, cssH, q) {
+  cv.width = Math.max(8, Math.round(cssW * q));
+  cv.height = Math.max(8, Math.round(cssH * q));
+  cv.style.width = '100%';
+  cv.style.display = 'block';
+  const ctx = cv.getContext('2d');
+  const r = drawTextBlock(ctx, o, { scale: q, width: cv.width, offsetX: 0, offsetY: 0, padPx: 0 });
+  const need = Math.max(cssH, (r.lines.length * r.lineH) / q + 2);
+  cv.style.height = Math.round(need) + 'px';
+  return need;
+}
+
+/* DOM twin of a text object, used only while editing (contenteditable) */
+function textEditorNode(o, scale) {
+  return h('div', {
+    class: 'text-editing',
+    style: {
+      position: 'absolute', inset: '0',
+      font: `${o.italic ? 'italic ' : ''}${o.bold ? '700' : '400'} ${(o.size * scale).toFixed(1)}px ${o.font || 'Cairo, sans-serif'}`,
+      color: o.color, textAlign: o.align || 'start',
+      textDecoration: o.underline ? 'underline' : 'none',
+      direction: o.dir || (/[\u0600-\u06FF]/.test(o.text || '') ? 'rtl' : 'ltr'),
+      whiteSpace: 'pre-wrap', overflow: 'hidden', lineHeight: '1.28', outline: 'none', background: 'rgba(255,255,255,.06)'
+    }
+  });
+}
+
 function imageNode(o, W, H, box) {
   const el = h('div', {
     class: 'obj', 'data-oid': o.id,
@@ -497,34 +531,68 @@ function eraseAt(page, pt, width, box, layer) {
   if (page.objs.length !== before) renderOverlay(box);
 }
 
+
+/* grow a text box so its longest line fits, keeping the anchor edge
+   (right edge for RTL, left for LTR) so nothing spills off the page */
+export function fitTextBox(o, pageW, pageH) {
+  const c = document.createElement('canvas');
+  const ctx = c.getContext('2d');
+  ctx.font = `${o.italic ? 'italic ' : ''}${o.bold ? '700' : '400'} ${Math.max(4, o.size || 16)}px ${o.font || 'Cairo, sans-serif'}`;
+  let maxW = 0;
+  for (const para of String(o.text || '').split('\n')) maxW = Math.max(maxW, ctx.measureText(para).width);
+  if (!maxW) return;
+  const margin = 0.02;
+  const wantW = Math.min(1 - margin * 2, maxW / pageW + 0.012);
+  if (wantW > (o.w || 0)) {
+    const rtl = (o.dir && o.dir !== 'auto' ? o.dir : (/[\u0600-\u06FF]/.test(o.text || '') ? 'rtl' : 'ltr')) === 'rtl';
+    if (rtl) {
+      const right = (o.x || 0) + (o.w || 0);
+      o.w = wantW;
+      o.x = Math.max(margin, Math.min(right, 1 - margin) - wantW);
+    } else {
+      o.w = wantW;
+      o.x = Math.min(o.x || 0, 1 - margin - wantW);
+      if (o.x < margin) o.x = margin;
+    }
+  }
+  const lineH = Math.max(4, o.size || 16) * 1.28;
+  const lines = String(o.text || '').split('\n').length;
+  const wantH = Math.min(1, (lines * lineH) / pageH + 0.01);
+  if (wantH > (o.h || 0)) o.h = wantH;
+}
+
 /* ================= text editing ================= */
 export function editText(idx, obj) {
   const box = viewer()?.querySelector(`.page-box[data-idx="${idx}"]`);
   if (!box) return;
   const node = box.querySelector(`[data-oid="${obj.id}"]`);
   if (!node) return;
-  node.contentEditable = 'true';
+  const scale = +box.dataset.scale || 1;
+  const ed = textEditorNode(obj, scale);
+  ed.contentEditable = 'true';
+  ed.textContent = obj.text || '';
   node.classList.add('editing');
-  node.style.pointerEvents = 'auto';
-  node.textContent = obj.text || '';
-  node.focus();
+  node.append(ed);
+  ed.focus();
   const sel = window.getSelection(); sel.removeAllRanges();
-  const range = document.createRange(); range.selectNodeContents(node); sel.addRange(range);
+  const range = document.createRange(); range.selectNodeContents(ed); sel.addRange(range);
+  let done = false;
   const commit = () => {
-    node.contentEditable = 'false';
+    if (done) return; done = true;
+    const txt = ed.innerText.replace(/\u00a0/g, ' ');
+    ed.remove();
     node.classList.remove('editing');
-    const txt = node.innerText.replace(/\u00a0/g, ' ');
     if (!txt.trim()) {
       state.doc.pages[idx].objs = state.doc.pages[idx].objs.filter(o => o !== obj);
       renderOverlay(box); markDirty(); return;
     }
     if (txt !== obj.text) { pushHistory('text'); obj.text = txt; markDirty(); }
-    obj.h = Math.max(obj.h, node.scrollHeight / (box.clientHeight || 1));
+    fitTextBox(obj, +box.dataset.w || 595, +box.dataset.h || 842);
     renderOverlay(box);
   };
-  node.addEventListener('blur', commit, { once: true });
-  node.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { e.preventDefault(); node.blur(); }
+  ed.addEventListener('blur', commit, { once: true });
+  ed.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); ed.blur(); }
     e.stopPropagation();
   });
 }

@@ -241,7 +241,9 @@ body.dark-page .page-box .annot-layer{filter:invert(1) hue-rotate(180deg)}
 
 /* annot objects */
 .obj{position:absolute;transform-origin:center center}
-.obj.text{white-space:pre-wrap;overflow:hidden;line-height:1.25;padding:1px 2px;word-break:break-word}
+.obj.text{overflow:visible;line-height:1;padding:0;white-space:normal}
+.obj.text .text-canvas{display:block}
+.obj.text.editing{background:transparent}
 .obj.text.editing{outline:1.5px dashed var(--accent);background:rgba(255,255,255,.06)}
 .obj.note{width:22px;height:22px;border-radius:6px 6px 6px 0;background:#ffd166;box-shadow:0 2px 6px #0006;display:grid;place-items:center;font-size:12px;color:#3a2c00;cursor:pointer}
 .obj.sel{outline:2px solid #1a73e8;outline-offset:2px}

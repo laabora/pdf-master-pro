@@ -2,6 +2,7 @@
 import { state, download, toast, withBusy, fmtBytes } from './core.js';
 import { pageDisplaySize } from './viewer.js';
 import { shapePolygon } from './annotate.js';
+import { drawTextBlock, lineHeightFor } from './textpaint.js';
 
 const PL = window.PDFLib;
 
@@ -41,51 +42,19 @@ function rasterText(o, dw, dh, quality = 3) {
   const boxW = Math.max(20, o.w * dw) * quality;
   const c = document.createElement('canvas');
   const ctx0 = c.getContext('2d');
-  const family = o.font || 'Cairo, sans-serif';
-  const fontSpec = `${o.italic ? 'italic ' : ''}${o.bold ? '700' : '400'} ${fontPx}px ${family}`;
-  ctx0.font = fontSpec;
-  const lines = wrapLines(ctx0, o.text || '', boxW - pad * 2 * quality);
-  const lineH = fontPx * 1.28;
-  const hgt = Math.max(lineH, lines.length * lineH) + pad * 2 * quality;
-  // shrink the canvas to the real text width so short text is not padded with
-  // a huge transparent image (which also pushed note labels off the page)
+  ctx0.font = `${o.italic ? 'italic ' : ''}${o.bold ? '700' : '400'} ${fontPx}px ${o.font || 'Cairo, sans-serif'}`;
+  // measure with the shared engine so the file wraps exactly like the screen
+  const probe = drawTextBlock(ctx0, o, { scale: quality, width: boxW, offsetX: 0, offsetY: 0, padPx: pad * quality });
+  const lineH = lineHeightFor(fontPx);
+  const hgt = Math.max(lineH, probe.lines.length * lineH) + pad * 2 * quality;
   let maxLineW = 0;
-  for (const ln of lines) maxLineW = Math.max(maxLineW, ctx0.measureText(ln).width);
+  for (const ln of probe.lines) maxLineW = Math.max(maxLineW, ctx0.measureText(ln).width);
   const finalW = Math.min(boxW, Math.ceil(maxLineW + pad * 2 * quality));
   c.width = Math.max(8, finalW);
   c.height = Math.ceil(hgt);
   const ctx = c.getContext('2d');
-  ctx.font = fontSpec; // canvas resize resets context state
-  ctx.fillStyle = o.color || '#000';
-  ctx.textBaseline = 'top';
-  ctx.direction = o.dir && o.dir !== 'auto' ? o.dir : (/[\u0600-\u06FF]/.test(o.text || '') ? 'rtl' : 'ltr');
-  ctx.textAlign = o.align === 'center' ? 'center' : (o.align === 'end' ? (ctx.direction === 'rtl' ? 'left' : 'right') : (ctx.direction === 'rtl' ? 'right' : 'left'));
-  const ax = ctx.textAlign === 'center' ? c.width / 2 : (ctx.textAlign === 'right' ? c.width - pad * quality : pad * quality);
-  lines.forEach((ln, i) => {
-    const y = pad * quality + i * lineH;
-    ctx.fillText(ln, ax, y);
-    if (o.underline) {
-      const w = ctx.measureText(ln).width;
-      const lx = ctx.textAlign === 'center' ? ax - w / 2 : (ctx.textAlign === 'right' ? ax - w : ax);
-      ctx.fillRect(lx, y + fontPx * 1.05, w, Math.max(1, fontPx * 0.06));
-    }
-  });
+  drawTextBlock(ctx, o, { scale: quality, width: c.width, offsetX: 0, offsetY: 0, padPx: pad * quality });
   return { dataUrl: c.toDataURL('image/png'), wPt: c.width / quality, hPt: c.height / quality };
-}
-function wrapLines(ctx, text, maxW) {
-  const out = [];
-  for (const para of String(text).split('\n')) {
-    const words = para.split(/\s+/).filter(Boolean);
-    if (!words.length) { out.push(''); continue; }
-    let line = '';
-    for (const w of words) {
-      const test = line ? line + ' ' + w : w;
-      if (ctx.measureText(test).width > maxW && line) { out.push(line); line = w; }
-      else line = test;
-    }
-    if (line) out.push(line);
-  }
-  return out;
 }
 async function dataUrlToPng(doc, dataUrl) {
   return doc.embedPng(dataUrl);
