@@ -432,7 +432,7 @@ export function setTool(tool) {
     emEl.classList.toggle('hidden', tool !== 'eraser');
     emEl.textContent = 'ممحاة: ' + (state.style.eraserMode === 'stroke' ? 'بالخط' : 'جزئي');
   }
-  const pr = document.querySelector('.presets');
+  const pr = document.querySelector('.pen-presets');
   if (pr) pr.classList.toggle('hidden', !['pen', 'pencil', 'highlighter'].includes(tool));
   $('#opt-shape-kind').classList.toggle('hidden', !(tool === 'shape' || tool === 'arrow'));
   if (tool === 'shape' || tool === 'arrow') { toggleShapePicker(true); }
@@ -529,7 +529,7 @@ function buildQuickBars() {
   opts.prepend(quick);
   document.addEventListener('palette:changed', paintQuick);
   // pen presets
-  const presets = h('div', { class: 'presets' },
+  const presets = h('div', { class: 'presets pen-presets' },
     h('button', { 'data-preset': 'pen' }, 'قلم'),
     h('button', { 'data-preset': 'pencil' }, 'رصاص'),
     h('button', { 'data-preset': 'highlighter' }, 'ماركر')

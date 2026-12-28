@@ -78,7 +78,7 @@ export function openColorStudio(initial, { title = 'Color Studio', onLive, onDon
   wheelWrap.append(wheel, cursor);
 
   const preview = h('div', { class: 'preview-swatch' });
-  const hexLabel = h('div', { class: 'preview-hex' });
+  const hexLabel = h('div', { class: 'preview-hex', dir: 'ltr', style: { unicodeBidi: 'isolate', textAlign: 'start' } });
   const nativePick = h('input', {
     type: 'color', id: 'native-color', value: '#c8102e',
     title: 'منتقي ألوان النظام',
@@ -110,7 +110,7 @@ export function openColorStudio(initial, { title = 'Color Studio', onLive, onDon
   const sOpa = mkSlider('الشفافية', 0, 100, 100, '%', v => { opacity = v; draw(); });
 
   // text inputs
-  const inHex = h('input', { type: 'text', value: '#000000', 'aria-label': 'HEX', maxlength: 7 });
+  const inHex = h('input', { type: 'text', value: '#000000', 'aria-label': 'HEX', maxlength: 7, dir: 'ltr', style: { direction: 'ltr', textAlign: 'center', unicodeBidi: 'isolate' } });
   const inR = h('input', { type: 'number', min: 0, max: 255, 'aria-label': 'R' });
   const inG = h('input', { type: 'number', min: 0, max: 255, 'aria-label': 'G' });
   const inB = h('input', { type: 'number', min: 0, max: 255, 'aria-label': 'B' });
