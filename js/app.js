@@ -317,6 +317,31 @@ function bindEditor() {
     state.doc.pages.splice((state.doc.lastPage || 0) + 1, 0, { pid: uid(), src: null, index: 0, rot: 0, objs: [], blankW: 595, blankH: 842 });
     markDirty(); layoutViewer(); renderThumbs();
   };
+  $('#btn-add-image').onclick = () => {
+    const inp = h('input', { type: 'file', accept: 'image/*', multiple: true, style: 'position:fixed;left:-9999px;top:0' });
+    document.body.append(inp);
+    inp.onchange = async () => {
+      const files = [...inp.files].filter(f => f.type.startsWith('image/'));
+      if (!files.length) return;
+      pushHistory('image pages');
+      let at = (state.doc.lastPage || 0);
+      for (const f of files) {
+        const dataUrl = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
+        const dim = await new Promise(res => { const im = new Image(); im.onload = () => res({ w: im.naturalWidth, h: im.naturalHeight }); im.onerror = () => res({ w: 595, h: 842 }); im.src = dataUrl; });
+        const W = 595;
+        const H = Math.max(200, Math.min(2000, Math.round(W * (dim.h / Math.max(1, dim.w)))));
+        at += 1;
+        state.doc.pages.splice(at, 0, {
+          pid: uid(), src: null, index: 0, rot: 0, blankW: W, blankH: H,
+          objs: [{ id: uid(), type: 'image', x: 0, y: 0, w: 1, h: 1, src: dataUrl, rot: 0, opacity: 100 }]
+        });
+      }
+      markDirty(); layoutViewer(); renderThumbs();
+      toast(`اتضافت ${files.length} صفحة صورة`);
+      inp.remove();
+    };
+    inp.click();
+  };
   $('#btn-add-pdf').onclick = () => {
     const inp = h('input', { type: 'file', accept: 'application/pdf', multiple: true });
     inp.onchange = () => openFiles(inp.files, { append: true });
