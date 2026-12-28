@@ -180,14 +180,15 @@ async function drawObject(doc, page, o, m, quality) {
   if (o.type === 'ink') {
     const color = PL.rgb(...hexToRgb01(o.color));
     const pts = o.points;
+    // mapPt expects normalised (0..1) coordinates and scales them itself
     if (pts.length === 1) {
-      const a = m.mapPt(pts[0][0] * dw, pts[0][1] * dh);
+      const a = m.mapPt(pts[0][0], pts[0][1]);
       page.drawCircle({ x: a[0], y: a[1], size: o.width / 2, color, opacity: op });
       return;
     }
     for (let i = 1; i < pts.length; i++) {
-      const a = m.mapPt(pts[i - 1][0] * dw, pts[i - 1][1] * dh);
-      const b = m.mapPt(pts[i][0] * dw, pts[i][1] * dh);
+      const a = m.mapPt(pts[i - 1][0], pts[i - 1][1]);
+      const b = m.mapPt(pts[i][0], pts[i][1]);
       page.drawLine({ start: { x: a[0], y: a[1] }, end: { x: b[0], y: b[1] }, thickness: o.width, color, opacity: op, lineCap: PL.LineCapStyle.Round });
     }
     return;
