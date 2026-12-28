@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<title>PDF Master Pro</title>
+<link rel="stylesheet" href="css/app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23c8102e'/%3E%3Ctext x='32' y='44' font-size='30' text-anchor='middle' fill='%23fff' font-family='Arial'%3EP%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+
+<!-- ============ HOME ============ -->
+<div id="home" class="screen">
+  <header class="home-top">
+    <div class="brand">
+      <div class="brand-mark">PDF</div>
+      <div>
+        <h1>PDF Master Pro</h1>
+        <p class="muted" data-i18n="home.tagline">محرر وقارئ PDF احترافي — يشتغل على الموبايل والكمبيوتر</p>
+      </div>
+    </div>
+    <div class="home-actions">
+      <button class="btn primary" id="btn-open" data-i18n="home.open">فتح ملف PDF</button>
+      <button class="btn" id="btn-new" data-i18n="home.new">ملف جديد</button>
+      <button class="btn" id="btn-imgs" data-i18n="home.images">صور ← PDF</button>
+      <button class="btn" id="btn-lang" title="Language">EN</button>
+    </div>
+  </header>
+
+  <section class="home-body">
+    <div class="drop" id="drop">
+      <input type="file" id="file-input" accept="application/pdf,.pdf" multiple hidden>
+      <div class="drop-icon">⇪</div>
+      <p><strong data-i18n="home.drop">اسحب ملف PDF هنا أو اضغط لاختياره</strong></p>
+      <p class="muted" data-i18n="home.dropSub">الملفات بتتفتح من ذاكرة جهازك — مفيش رفع لأي سيرفر.</p>
+    </div>
+
+    <div class="recent-head">
+      <h2 data-i18n="home.recent">الملفات الأخيرة</h2>
+      <button class="btn tiny ghost" id="btn-clear-recent" data-i18n="home.clearRecent">مسح السجل</button>
+    </div>
+    <div id="recent-list" class="recent-grid"></div>
+
+    <div class="feature-strip">
+      <div><b>100%</b><span data-i18n="home.f1">تعديل وحفظ PDF حقيقي</span></div>
+      <div><b>0</b><span data-i18n="home.f2">ملفات مرفوعة لسيرفر</span></div>
+      <div><b>∞</b><span data-i18n="home.f3">بدون اشتراك أو حد للملفات</span></div>
+    </div>
+  </section>
+</div>
+
+<!-- ============ EDITOR ============ -->
+<div id="editor" class="screen hidden">
+  <header class="topbar">
+    <button class="icon-btn" id="btn-home" title="الرئيسية">☰</button>
+    <div class="doc-title">
+      <input id="doc-name" class="name-input" value="مستند" aria-label="اسم الملف">
+      <span class="doc-meta" id="doc-meta">—</span>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="btn-undo" title="تراجع">↶</button>
+      <button class="icon-btn" id="btn-redo" title="إعادة">↷</button>
+      <button class="icon-btn" id="btn-search" title="بحث">🔍</button>
+      <button class="icon-btn" id="btn-export" title="حفظ/تصدير">⤓</button>
+      <button class="icon-btn" id="btn-menu" title="القائمة">⋯</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar" id="sidebar">
+      <div class="side-head">
+        <span data-i18n="side.pages">الصفحات</span>
+        <button class="icon-btn sm" id="btn-close-side" title="إغلاق">✕</button>
+      </div>
+      <div id="thumbs" class="thumbs"></div>
+      <div class="side-actions">
+        <button class="btn tiny" id="btn-insert-blank" data-i18n="side.addPage">+ صفحة</button>
+        <button class="btn tiny" id="btn-add-pdf" data-i18n="side.addFile">+ ملف</button>
+      </div>
+    </aside>
+
+    <main class="viewer-wrap" id="viewer-wrap">
+      <div class="viewer" id="viewer" tabindex="0"></div>
+      <div class="zoombar">
+        <button class="icon-btn sm" id="btn-zoom-out">−</button>
+        <span id="zoom-label">100%</span>
+        <button class="icon-btn sm" id="btn-zoom-in">+</button>
+        <button class="icon-btn sm" id="btn-zoom-fit" title="ملاءمة">⤢</button>
+        <button class="icon-btn sm" id="btn-view-mode" title="صفحة/صفحتين">▯</button>
+      </div>
+      <div class="pagebar"><span id="page-indicator">1 / 1</span></div>
+    </main>
+  </div>
+
+  <!-- tool strip -->
+  <nav class="toolbar" id="toolbar">
+    <button class="tool" data-tool="select" title="تحديد"><span>➤</span><em data-i18n="tool.select">تحديد</em></button>
+    <button class="tool" data-tool="text" title="نص"><span>T</span><em data-i18n="tool.text">نص</em></button>
+    <button class="tool" data-tool="pen" title="جاف"><span>✎</span><em data-i18n="tool.pen">جاف</em></button>
+    <button class="tool" data-tool="pencil" title="رصاص"><span>✏</span><em data-i18n="tool.pencil">رصاص</em></button>
+    <button class="tool" data-tool="highlighter" title="هايلايتر"><span>▮</span><em data-i18n="tool.highlighter">تظليل</em></button>
+    <button class="tool" data-tool="eraser" title="ممحاة"><span>⌫</span><em data-i18n="tool.eraser">ممحاة</em></button>
+    <button class="tool" data-tool="underline" title="تسطير"><span>U̲</span><em data-i18n="tool.underline">تسطير</em></button>
+    <button class="tool" data-tool="strike" title="شطب"><span>S̶</span><em data-i18n="tool.strike">شطب</em></button>
+    <button class="tool" data-tool="shape" title="أشكال"><span>▭</span><em data-i18n="tool.shape">أشكال</em></button>
+    <button class="tool" data-tool="arrow" title="سهم"><span>➚</span><em data-i18n="tool.arrow">سهم</em></button>
+    <button class="tool" data-tool="signature" title="توقيع"><span>✍</span><em data-i18n="tool.signature">توقيع</em></button>
+    <button class="tool" data-tool="note" title="ملاحظة"><span>💬</span><em data-i18n="tool.note">ملاحظة</em></button>
+    <button class="tool" data-tool="cover" title="تغطية نص"><span>▩</span><em data-i18n="tool.cover">تغطية</em></button>
+  </nav>
+
+  <!-- contextual tool options -->
+  <div class="toolopts hidden" id="toolopts">
+    <button class="chip color-chip" id="opt-color"><span class="dot"></span><b id="opt-color-label">#C8102E</b></button>
+    <label class="slider-field"><span data-i18n="opt.size">الحجم</span><input type="range" id="opt-size" min="1" max="80" step="1"></label>
+    <label class="slider-field"><span data-i18n="opt.opacity">الشفافية</span><input type="range" id="opt-opacity" min="5" max="100" step="1"></label>
+    <label class="slider-field font-field hidden" id="font-field"><span data-i18n="opt.font">الخط</span>
+      <select id="opt-font">
+        <option value="Cairo, sans-serif">Cairo</option>
+        <option value="Tajawal, sans-serif">Tajawal</option>
+        <option value="Amiri, serif">Amiri</option>
+        <option value="Georgia, serif">Georgia</option>
+        <option value="Arial, Helvetica, sans-serif">Arial</option>
+        <option value="Courier New, monospace">Courier</option>
+      </select>
+    </label>
+    <button class="chip hidden" id="opt-shape-kind">▭</button>
+    <button class="chip hidden" id="opt-fill">تعبئة</button>
+    <button class="chip danger hidden" id="opt-delete" data-i18n="opt.delete">حذف</button>
+    <button class="chip hidden" id="opt-dup" data-i18n="opt.dup">تكرار</button>
+    <button class="chip hidden" id="opt-front" data-i18n="opt.front">للمقدمة</button>
+  </div>
+
+  <!-- search bar -->
+  <div class="searchbar hidden" id="searchbar">
+    <input id="search-input" placeholder="ابحث في النص…">
+    <span id="search-count" class="muted">0</span>
+    <button class="icon-btn sm" id="search-prev">↑</button>
+    <button class="icon-btn sm" id="search-next">↓</button>
+    <button class="icon-btn sm" id="search-close">✕</button>
+  </div>
+</div>
+
+<!-- ============ MODAL ROOT ============ -->
+<div id="modal-root"></div>
+<div id="toast-root"></div>
+<div id="busy" class="busy hidden"><div class="spinner"></div><p id="busy-text">…</p></div>
+
+<script src="vendor/pdf-lib.min.js"></script>
+<script src="vendor/jszip.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
