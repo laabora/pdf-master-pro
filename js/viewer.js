@@ -8,6 +8,13 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('vendor/pdf.worker.min.mjs', do
 const srcCache = new Map();   // srcId -> {proxyDoc, pageCount, bytes}
 const pageCache = new Map();  // `${src}:${index}` -> pdfjs page
 const renderTasks = new Map();
+const pageLocks = new Map();
+export function withPageLock(key, fn) {
+  const prev = pageLocks.get(key) || Promise.resolve();
+  const run = prev.then(fn, fn);
+  pageLocks.set(key, run.catch(() => {}));
+  return run;
+}
 
 export const viewer = () => $('#viewer');
 
@@ -100,13 +107,18 @@ export async function renderPageCanvas(box) {
     box.style.height = Math.floor(vp.height) + 'px';
     box.dataset.w = base.width; box.dataset.h = base.height; box.dataset.scale = scale;
     const ctx = canvas.getContext('2d', { alpha: false });
+    ctx.direction = 'ltr';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, vp.width, vp.height);
-    const task = pg.render({ canvasContext: ctx, viewport: vp, background: '#ffffff' });
-    renderTasks.set(p.pid, task);
-    await task.promise;
-    renderTasks.delete(p.pid);
+    // pdf.js cannot render the same page twice at once (it breaks Arabic shaping);
+    // serialise every render of a given source page.
+    await withPageLock(`${p.src}:${p.index}`, async () => {
+      const task = pg.render({ canvasContext: ctx, viewport: vp, background: '#ffffff' });
+      renderTasks.set(p.pid, task);
+      await task.promise;
+      renderTasks.delete(p.pid);
+    });
     box.dataset.rendered = '1';
     updatePageIndicator();
     document.dispatchEvent(new CustomEvent('page:rendered', { detail: { pid: p.pid, idx } }));

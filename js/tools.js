@@ -1,6 +1,6 @@
 /* tools.js — pro tools: numbers, watermark, compress, images<->pdf, extract, replace, OCR */
 import { $, state, h, modal, toast, withBusy, busy, download, uid, clamp, pushHistory, markDirty, confirmDialog } from './core.js';
-import { getPdfPage, pageDisplaySize, renderPageCanvas, pageText, viewer, layoutViewer, loadSource, getSource } from './viewer.js';
+import { getPdfPage, pageDisplaySize, renderPageCanvas, pageText, viewer, layoutViewer, loadSource, getSource, withPageLock } from './viewer.js';
 import { buildPdf } from './export.js';
 import { renderAllOverlays } from './annotate.js';
 
@@ -74,8 +74,9 @@ export async function compressPdf({ dpi = 120, quality = 0.72, onProgress } = {}
     const c = document.createElement('canvas');
     c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
     const ctx = c.getContext('2d', { alpha: false });
+    ctx.direction = 'ltr';
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-    await pg.render({ canvasContext: ctx, viewport: vp, background: '#ffffff' }).promise;
+    await withPageLock(`${p.src}:${p.index}`, () => pg.render({ canvasContext: ctx, viewport: vp, background: '#ffffff' }).promise);
     const dataUrl = c.toDataURL('image/jpeg', quality);
     const img = await out.embedJpg(dataUrl);
     const page = out.addPage([base.width, base.height]);
@@ -127,8 +128,9 @@ export async function pdfToImages({ dpi = 150, format = 'png', onProgress } = {}
     const c = document.createElement('canvas');
     c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
     const ctx = c.getContext('2d', { alpha: false });
+    ctx.direction = 'ltr';
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-    await pg.render({ canvasContext: ctx, viewport: vp, background: '#ffffff' }).promise;
+    await withPageLock(`${p.src}:${p.index}`, () => pg.render({ canvasContext: ctx, viewport: vp, background: '#ffffff' }).promise);
     const dataUrl = format === 'jpg' ? c.toDataURL('image/jpeg', .9) : c.toDataURL('image/png');
     const blob = await (await fetch(dataUrl)).blob();
     files.push({ name: `page-${String(i + 1).padStart(2, '0')}.${format === 'jpg' ? 'jpg' : 'png'}`, blob });
@@ -277,8 +279,9 @@ export async function runOcr({ pages = null, lang = 'ara+eng', onProgress } = {}
     const c = document.createElement('canvas');
     c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
     const ctx = c.getContext('2d', { alpha: false });
+    ctx.direction = 'ltr';
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-    await pg.render({ canvasContext: ctx, viewport: vp, background: '#ffffff' }).promise;
+    await withPageLock(`${p.src}:${p.index}`, () => pg.render({ canvasContext: ctx, viewport: vp, background: '#ffffff' }).promise);
     const { data } = await worker.recognize(c);
     out.push({ page: i + 1, text: (data.text || '').trim(), confidence: Math.round(data.confidence || 0) });
   }

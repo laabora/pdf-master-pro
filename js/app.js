@@ -5,7 +5,7 @@ import {
   idbAll, idbPut, idbDel, pushHistory, undo, redo, updateHistButtons, fmtBytes, fmtDate, download
 } from './core.js';
 import {
-  loadSource, getSource, getPdfPage, layoutViewer, renderPageCanvas, rerenderAll,
+  loadSource, getSource, getPdfPage, layoutViewer, renderPageCanvas, rerenderAll, withPageLock,
   setZoom, zoomIn, zoomOut, fitZoom, setViewMode, scrollToPage, updatePageIndicator,
   searchDoc, gotoHit, paintSearchHighlights, pageDisplaySize, viewer, setDark, pageText
 } from './viewer.js';
@@ -336,7 +336,7 @@ export function setTool(tool) {
   const opts = $('#toolopts');
   const show = tool !== 'select';
   opts.classList.toggle('hidden', !show);
-  document.documentElement.style.setProperty('--tb-h', show ? '116px' : '64px');
+  applyChromeHeights(show);
   $('#font-field').classList.toggle('hidden', tool !== 'text');
   $('#opt-shape-kind').classList.toggle('hidden', !(tool === 'shape' || tool === 'arrow'));
   $('#opt-fill').classList.toggle('hidden', tool !== 'shape');
@@ -356,6 +356,14 @@ export function setTool(tool) {
   saveSettings();
   document.dispatchEvent(new CustomEvent('tool:changed', { detail: { tool } }));
 }
+export function applyChromeHeights(optsVisible) {
+  const mobile = matchMedia('(max-width: 760px)').matches;
+  const base = mobile ? 112 : 64;
+  const opts = mobile ? 54 : 52;
+  document.documentElement.style.setProperty('--tb-h', (base + (optsVisible ? opts : 0)) + 'px');
+}
+window.addEventListener('resize', () => applyChromeHeights(!$('#toolopts').classList.contains('hidden')));
+
 function syncToolUI() {
   $$('#toolbar .tool').forEach(b => b.classList.toggle('active', b.dataset.tool === state.tool));
   updateColorChip();
@@ -425,8 +433,9 @@ async function drawThumb(p, canvas) {
       vp = pg.getViewport({ scale, rotation: rot });
       canvas.width = Math.floor(vp.width); canvas.height = Math.floor(vp.height);
       const ctx = canvas.getContext('2d');
+      ctx.direction = 'ltr';
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-      await pg.render({ canvasContext: ctx, viewport: vp, background: '#ffffff' }).promise;
+      await withPageLock(`${p.src}:${p.index}`, () => pg.render({ canvasContext: ctx, viewport: vp, background: '#ffffff' }).promise);
     } else {
       canvas.width = 120; canvas.height = 160;
       const ctx = canvas.getContext('2d');
