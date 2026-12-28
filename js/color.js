@@ -143,7 +143,8 @@ export function openColorStudio(initial, { title = 'Color Studio', onLive, onDon
     savedBox,
     h('div', { class: 'hint', style: { marginTop: '4px' } }, 'درجات جاهزة'),
     presetBox,
-    h('button', { class: 'btn tiny', id: 'save-swatch' }, '★ حفظ اللون في المفضلة')
+    h('button', { class: 'btn tiny', id: 'save-swatch' }, '★ حفظ اللون في المفضلة'),
+    h('button', { class: 'btn tiny', id: 'save-group' }, '＋ حفظ مجموعة من آخر الألوان')
   );
 
   body.append(wheelWrap, controls);
@@ -182,6 +183,7 @@ export function openColorStudio(initial, { title = 'Color Studio', onLive, onDon
       if (document.activeElement !== inR) { inR.value = rgb[0]; inG.value = rgb[1]; inB.value = rgb[2]; }
       const hsl = rgbToHsl(...rgb);
       if (document.activeElement !== inHh) { inHh.value = hsl[0]; inSl.value = hsl[1]; inLl.value = hsl[2]; }
+      paintShades();
       onLive && onLive(hex, opacity);
     });
   }
@@ -229,6 +231,14 @@ export function openColorStudio(initial, { title = 'Color Studio', onLive, onDon
     b.onclick = () => { const rgb = hexToRgb(color); if (rgb) syncFromRgb(rgb); };
     return b;
   }
+  controls.querySelector('#save-group').addEventListener('click', () => {
+    const name = prompt('اسم المجموعة؟', 'مجموعتي ' + (palettes.length + 1));
+    if (!name) return;
+    const colors = [...new Set([rgbToHex(...cur()), ...recentColors])].slice(0, 8);
+    palettes.push({ name, colors });
+    setPalettes(palettes); saveSettings(); renderSwatches();
+    toast('اتحفظت المجموعة: ' + name, 'ok');
+  });
   controls.querySelector('#save-swatch').addEventListener('click', () => {
     const hex = rgbToHex(...cur());
     if (!palettes[0]) palettes[0] = { name: 'المفضلة', colors: [] };
@@ -251,16 +261,31 @@ export function openColorStudio(initial, { title = 'Color Studio', onLive, onDon
     }
     nativePick.click();
   });
+  // shades of the current hue
+  const shadesBox = h('div', { class: 'sw-grid', style: { marginTop: '2px' } });
+  const paintShades = () => {
+    shadesBox.innerHTML = '';
+    for (let i = 0; i <= 8; i++) {
+      const v = 0.25 + (i / 8) * 0.75;
+      const rgb2 = hsvToRgb(H, S, v);
+      const hex2 = rgbToHex(...rgb2);
+      const b = h('button', { class: 'sw', title: hex2, style: { background: hex2 } });
+      b.onclick = () => syncFromRgb(hex2 ? hexToRgb(hex2) : [0, 0, 0]);
+      shadesBox.append(b);
+    }
+  };
   controls.append(nativeBtn);
   controls.append(h('div', { class: 'hint', style: { marginTop: '2px' } }, 'منتقي ألوان النظام بيفتح كل ألوان ودرجات الجهاز.'));
 
   renderSwatches();
+  paintShades();
   draw();
 
   const m = modal({
     title, body, wide: true,
     footer: [
       h('button', { class: 'btn primary', onclick: () => { const hex = rgbToHex(...cur()); addRecent(hex); onDone && onDone(hex, opacity); m.close(); } }, 'تم'),
+      h('button', { class: 'btn', onclick: () => { syncFromRgb(start); intensity = 100; opacity = 100; sInt.set(100); sOpa.set(100); } }, 'إعادة ضبط'),
       h('button', { class: 'btn', onclick: () => m.close() }, 'إلغاء'),
     ],
   });

@@ -154,8 +154,9 @@ function textNode(o, W, H, scale, box) {
       left: (o.x * 100) + '%', top: (o.y * 100) + '%', width: (o.w * 100) + '%', height: (o.h * 100) + '%',
       font: `${o.italic ? 'italic ' : ''}${o.bold ? '700' : '400'} ${(o.size * scale).toFixed(1)}px ${o.font}`,
       color: o.color, opacity: (o.opacity ?? 100) / 100, textAlign: o.align || 'start',
+      textDecoration: o.underline ? 'underline' : 'none',
       transform: o.rot ? `rotate(${o.rot}deg)` : '',
-      direction: /[\u0600-\u06FF]/.test(o.text || '') ? 'rtl' : 'ltr'
+      direction: o.dir || (/[\u0600-\u06FF]/.test(o.text || '') ? 'rtl' : 'ltr')
     }
   }, o.text || '');
   if (o.bg) el.style.background = o.bg;
@@ -294,7 +295,8 @@ export function bindViewerPointer() {
     if (tool === 'text') {
       const o = {
         id: uid(), type: 'text', x: pt.x, y: pt.y, w: 0.4, h: 0.06,
-        text: '', font: st.font, size: st.size || 16, color: st.color, opacity: st.opacity, rot: 0, align: 'start'
+        text: '', font: st.font, size: st.size || 16, color: st.color, opacity: st.opacity, rot: 0,
+        align: st.align || 'start', bold: !!st.bold, italic: !!st.italic, underline: !!st.underline, dir: st.dir || 'auto'
       };
       pushHistory('add text');
       page.objs.push(o);

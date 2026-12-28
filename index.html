@@ -58,6 +58,7 @@
     <div class="doc-title">
       <input id="doc-name" class="name-input" value="مستند" aria-label="اسم الملف">
       <span class="doc-meta" id="doc-meta">—</span>
+      <span class="doc-meta" id="save-ind" style="font-weight:600">محفوظ</span>
     </div>
     <div class="top-actions">
       <button class="icon-btn" id="btn-undo" title="تراجع">↶</button>
@@ -126,6 +127,13 @@
         <option value="Courier New, monospace">Courier</option>
       </select>
     </label>
+    <span class="presets hidden" id="text-format">
+      <button id="tf-bold" title="عريض"><b>B</b></button>
+      <button id="tf-italic" title="مائل"><i>I</i></button>
+      <button id="tf-underline" title="تحته خط"><u>U</u></button>
+      <button id="tf-align" title="المحاذاة">محاذاة</button>
+      <button id="tf-dir" title="اتجاه النص">RTL</button>
+    </span>
     <button class="chip hidden" id="opt-shape-kind">▭</button>
     <button class="chip hidden" id="opt-fill">تعبئة</button>
     <button class="chip danger hidden" id="opt-delete" data-i18n="opt.delete">حذف</button>

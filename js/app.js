@@ -111,6 +111,7 @@ async function openRecent(id) {
     state.doc = {
       id: rec.id, name: rec.name, createdAt: rec.createdAt, pages: rec.pages, lastPage: rec.lastPage || 0
     };
+    if (rec.style) Object.assign(state.style, rec.style);
     histReset();
     showEditor();
     requestAnimationFrame(() => { layoutViewer(); if (rec.lastPage) scrollToPage(rec.lastPage, false); });
@@ -345,6 +346,31 @@ function bindEditor() {
     applyStyleLive('font');
   });
   $('#opt-shape-kind').onclick = () => toggleShapePicker();
+  const tf = (key, el, on, off) => {
+    el.onclick = () => {
+      state.style[key] = !state.style[key];
+      el.classList.toggle('on', !!state.style[key]);
+      if (state.selected && state.selected.obj.type === 'text') setSelectedStyle({ [key]: state.style[key] });
+      saveSettings();
+    };
+  };
+  tf('bold', $('#tf-bold'));
+  tf('italic', $('#tf-italic'));
+  tf('underline', $('#tf-underline'));
+  $('#tf-align').onclick = () => {
+    const order = ['start', 'center', 'end'];
+    state.style.align = order[(order.indexOf(state.style.align || 'start') + 1) % order.length];
+    $('#tf-align').textContent = { start: 'بداية', center: 'وسط', end: 'نهاية' }[state.style.align];
+    if (state.selected && state.selected.obj.type === 'text') setSelectedStyle({ align: state.style.align });
+    saveSettings();
+  };
+  $('#tf-dir').onclick = () => {
+    const order = ['auto', 'rtl', 'ltr'];
+    state.style.dir = order[(order.indexOf(state.style.dir || 'auto') + 1) % order.length];
+    $('#tf-dir').textContent = state.style.dir.toUpperCase();
+    if (state.selected && state.selected.obj.type === 'text') setSelectedStyle({ dir: state.style.dir });
+    saveSettings();
+  };
   $('#opt-fill').onclick = () => {
     state.style.fill = !state.style.fill;
     $('#opt-fill').classList.toggle('on', state.style.fill);
@@ -399,6 +425,8 @@ export function setTool(tool) {
   opts.classList.toggle('hidden', !show);
   applyChromeHeights();
   $('#font-field').classList.toggle('hidden', tool !== 'text');
+  const tfEl = $('#text-format');
+  if (tfEl) tfEl.classList.toggle('hidden', tool !== 'text');
   const emEl = $('#opt-eraser-mode');
   if (emEl) {
     emEl.classList.toggle('hidden', tool !== 'eraser');

@@ -58,10 +58,18 @@ function rasterText(o, dw, dh, quality = 3) {
   ctx.font = fontSpec; // canvas resize resets context state
   ctx.fillStyle = o.color || '#000';
   ctx.textBaseline = 'top';
-  ctx.direction = /[\u0600-\u06FF]/.test(o.text || '') ? 'rtl' : 'ltr';
+  ctx.direction = o.dir && o.dir !== 'auto' ? o.dir : (/[\u0600-\u06FF]/.test(o.text || '') ? 'rtl' : 'ltr');
   ctx.textAlign = o.align === 'center' ? 'center' : (o.align === 'end' ? (ctx.direction === 'rtl' ? 'left' : 'right') : (ctx.direction === 'rtl' ? 'right' : 'left'));
   const ax = ctx.textAlign === 'center' ? c.width / 2 : (ctx.textAlign === 'right' ? c.width - pad * quality : pad * quality);
-  lines.forEach((ln, i) => ctx.fillText(ln, ax, pad * quality + i * lineH));
+  lines.forEach((ln, i) => {
+    const y = pad * quality + i * lineH;
+    ctx.fillText(ln, ax, y);
+    if (o.underline) {
+      const w = ctx.measureText(ln).width;
+      const lx = ctx.textAlign === 'center' ? ax - w / 2 : (ctx.textAlign === 'right' ? ax - w : ax);
+      ctx.fillRect(lx, y + fontPx * 1.05, w, Math.max(1, fontPx * 0.06));
+    }
+  });
   return { dataUrl: c.toDataURL('image/png'), wPt: c.width / quality, hPt: c.height / quality };
 }
 function wrapLines(ctx, text, maxW) {

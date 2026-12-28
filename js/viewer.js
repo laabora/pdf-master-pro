@@ -153,6 +153,14 @@ export async function renderPageCanvas(box) {
     document.dispatchEvent(new CustomEvent('page:rendered', { detail: { pid: p.pid, idx } }));
   } catch (e) {
     console.warn('render failed', e);
+    const boxEl = box;
+    if (boxEl && !boxEl.querySelector('.page-error')) {
+      const msg = document.createElement('div');
+      msg.className = 'page-error';
+      msg.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;background:#fff;color:#a11;font:600 13px Cairo,sans-serif;text-align:center;padding:16px';
+      msg.textContent = 'الصفحة دي مش قادرة تترسم. جرّب تعيد فتح الملف، أو الملف ممكن يكون تالف.';
+      boxEl.append(msg);
+    }
   } finally {
     box.dataset.rendering = '0';
   }

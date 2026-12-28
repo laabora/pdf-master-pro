@@ -241,6 +241,7 @@ export async function serializeDoc() {
     id: d.id, name: d.name, createdAt: d.createdAt, updatedAt: Date.now(),
     pages: d.pages.map(p => ({ pid: p.pid, src: p.src, index: p.index, rot: p.rot, objs: p.objs })),
     sources,
+    style: state.style,
     lastPage: d.lastPage || 0,
     zoom: state.zoom,
   };
@@ -252,11 +253,18 @@ export const saveDoc = debounce(async () => {
     if (!rec) return;
     await idbPut('docs', rec);
     state.dirty = false;
+    const el = document.getElementById('save-ind');
+    if (el) { el.textContent = 'محفوظ'; el.style.color = '#2ea86b'; }
     document.dispatchEvent(new CustomEvent('doc:saved'));
   } catch (e) { console.warn('save failed', e); }
 }, 900);
 
-export function markDirty() { state.dirty = true; saveDoc(); }
+export function markDirty() {
+  state.dirty = true;
+  const el = document.getElementById('save-ind');
+  if (el) { el.textContent = 'بيتحفظ…'; el.style.color = '#e0a23a'; }
+  saveDoc();
+}
 
 /* settings (device-local) */
 export async function loadSettings() {
